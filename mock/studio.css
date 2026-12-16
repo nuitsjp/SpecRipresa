@@ -65,7 +65,7 @@ select { cursor:pointer; }
   display:flex; align-items:center; gap:8px; padding:0 10px; flex:none; height:36px;
 }
 .search input { font-size:13px; color:var(--ink); border:0; width:100%; background:none; outline:0; padding:0; }
-.search:focus-within,.mode-select:focus-within,#configForm input:focus,#comment:focus {
+.search:focus-within,.mode-select:focus-within,#configForm input:focus,#groupForm :is(input,select):focus,#comment:focus {
   box-shadow:0 0 0 3px #3155d91a; border-color:#708eeb; outline:0;
 }
 .search input::placeholder { color:var(--faint); }
@@ -119,32 +119,39 @@ kbd { background:white; border:1px solid #dce2eb; border-radius:4px; font:12px/1
 .panel-heading { min-height:58px; border-bottom:1px solid var(--line); padding:0 19px; gap:11px; flex:none; }
 .panel-heading h2 { font-size:15px; flex:none; }
 .panel-heading h2 svg { color:var(--sub); width:18px; height:18px; }
-#stepCount { color:var(--sub); font:500 13px/1 "Segoe UI",sans-serif; font-variant-numeric:tabular-nums; letter-spacing:.015em; }
-#toggleAll { margin-left:auto; }
+#stepCount { color:var(--sub); font:500 13px/1 "Segoe UI",sans-serif; font-variant-numeric:tabular-nums; letter-spacing:.015em; margin-right:auto; white-space:nowrap; }
+#editGroups { gap:5px; }
+#editGroups:not([hidden])+#toggleAll { border-left:1px solid var(--line); padding-left:12px; }
 #steps { flex:1; overflow:auto; scrollbar-width:thin; min-height:0; scrollbar-color:#c4cde0 transparent; }
 .procedure { width:100%; min-width:535px; border-collapse:separate; border-spacing:0; table-layout:fixed; text-align:left; font-size:13px; line-height:1.68; color:var(--body); }
-.procedure .action-col { width:43%; }
+.procedure .number-col { width:54px; }
+.procedure .action-col { width:38%; }
 .procedure .result-col { width:21%; }
-.procedure :is(th,td) { vertical-align:top; padding:14px; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+.procedure :is(th,td) { vertical-align:top; padding:10px 14px; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
 .procedure thead th {
   background:#f7f9fc; color:#53627b; font-size:12.5px; font-weight:600; letter-spacing:.04em;
   padding-block:10px; position:sticky; top:0; z-index:1;
 }
-.procedure thead th:first-child { padding-left:18px; }
-.procedure tbody th { font-weight:400; padding-left:16px; }
-.procedure tbody td,.procedure thead th+th { border-left:1px solid #e7ecf3; }
+.procedure thead th:first-child,.procedure .step-number { padding-inline:2px; text-align:center; }
+.procedure .operation { font-weight:400; }
+.procedure tbody td,.procedure th+th { border-left:1px solid #e7ecf3; }
+.procedure .step-group th { background:#edf2fa; padding:8px 18px; font-weight:650; color:#354969; }
+.step-group div { display:flex; align-items:center; gap:10px; }
+.step-group svg { color:#5876ad; }
+.step-group small { color:#607492; font-size:12px; font-weight:500; white-space:nowrap; }
+.step[aria-labelledby] .step-number { box-shadow:inset 3px 0 #beceea; }
 .procedure .step { background:white; }
 #steps .step:has(button[data-step]:enabled) { cursor:pointer; }
 #steps .step:has(button[data-step]:enabled):hover { background:#f7f9ff; }
 #steps .step.selected,#steps .step.selected:hover { background:#f1f5ff; }
-.step.selected tr:first-child th { box-shadow:inset 3px 0 var(--blue); }
+.step.selected .step-number { box-shadow:inset 3px 0 var(--blue); }
 .step-title { display:flex; align-items:flex-start; justify-content:flex-start; gap:8px; width:100%; text-align:left; font-size:14px; font-weight:650; color:var(--ink); line-height:1.55; }
 .step-title:focus-visible { outline-offset:3px; border-radius:4px; }
 .selected .step-title,#steps .step-title:hover:not(:disabled) { color:var(--blue-dark); }
-.procedure .step-title+p { margin-top:6px; color:#41516b; }
+.procedure .step-title+p { margin-top:4px; color:#41516b; }
 .num {
   display:inline-flex; align-items:center; justify-content:center; width:23px; height:23px; flex:none;
-  border-radius:50%; background:#edf1f7; color:#50627e; font:600 12px/1 "Segoe UI",sans-serif;
+  border-radius:50%; color:#526580; font:600 13px/1 "Segoe UI",sans-serif; font-variant-numeric:tabular-nums;
 }
 .selected .num { background:var(--blue); color:white; }
 .eye,.checking { color:#835310; font-size:11.5px; display:inline-flex; gap:4px; align-items:center; white-space:nowrap; border-radius:5px; background:#fff4da; padding:2px 6px; font-weight:550; }
@@ -227,7 +234,7 @@ kbd { background:white; border:1px solid #dce2eb; border-radius:4px; font:12px/1
 .red { --accent:#b7293c; --tint:#ffeff1; }
 .amber { --accent:#895a13; --tint:#fff5dd; }
 .choices label:has(:checked) { background:var(--tint); border-color:var(--accent); color:var(--accent); }
-#comment,#configForm input {
+#comment,#configForm input,#groupForm :is(input,select) {
   border:1px solid #d3dce8; border-radius:6px; padding:7px 10px; width:100%; font-size:13px; font-weight:450;
 }
 #gate .primary { width:100%; }
@@ -268,10 +275,20 @@ dialog {
   border:0; padding:0; color:var(--ink); width:min(552px,94vw); max-height:90dvh; overflow:hidden;
   border-radius:16px; box-shadow:0 22px 100px #131e3d33;
 }
-dialog[open],#configForm { display:flex; flex-direction:column; min-height:0; }
+dialog[open],#configForm,#groupForm { display:flex; flex-direction:column; min-height:0; }
 dialog::backdrop { background:#0f1b376b; }
 dialog.wide { width:min(800px,92vw); }
 dialog.config { width:min(900px,94vw); }
+dialog.group-editor { width:min(850px,94vw); }
+#groupForm h3 { margin-top:0; }
+#groupForm p { font-size:13px; margin-bottom:16px; }
+.group-fields { display:grid; grid-template-columns:1.1fr 1fr 1fr auto; gap:12px; padding:13px 0; border-top:1px solid var(--line); align-items:end; }
+.group-fields label { font-size:12px; font-weight:600; color:var(--sub); min-width:0; }
+.group-fields :is(input,select) { display:block; margin-top:5px; height:38px; background:white; color:var(--ink); }
+.group-fields button { height:38px; gap:3px; }
+.group-fields button:hover { color:#ad2038; }
+#addGroup { color:var(--blue); font-size:13px; margin-top:6px; }
+#addGroup:disabled { color:var(--faint); }
 .dialog-head,.dialog-actions,.config-note { display:flex; align-items:center; padding:17px 24px; gap:12px; flex:none; }
 .dialog-head,.config-note { justify-content:space-between; }
 .dialog-head { border-bottom:1px solid var(--line); }
@@ -307,7 +324,6 @@ dialog.config { width:min(900px,94vw); }
   .procedure,#tree button { font-size:14px; }
   .procedure thead th { font-size:13.5px; }
   .procedure :is(th,td) { padding-inline:16px; }
-  .procedure tbody :is(th,td) { padding-block:17px; }
   .step-title { font-size:15px; }
   #tree button { min-height:41px; }
 }
@@ -317,7 +333,7 @@ dialog.config { width:min(900px,94vw); }
   .procedure :is(th,td) { padding-inline:10px; }
   .panel-heading { padding-inline:14px; }
   .stage { padding:17px; }
-  .procedure tbody th { padding-left:12px; }
+  .procedure .number-col { width:46px; }
   .step-title { gap:6px; font-size:13.5px; }
   .switch button { padding-inline:8px; }
   .run-banner { gap:12px; }
@@ -332,7 +348,6 @@ dialog.config { width:min(900px,94vw); }
   .procedure { line-height:1.58; }
   .procedure :is(th,td) { padding:8px 10px; }
   .procedure thead th { padding-block:8px; }
-  .procedure .step-title+p { margin-top:4px; }
   .run-banner { margin-top:8px; }
   .stage { padding:14px; }
   #context { min-height:36px; padding:6px 15px; }
@@ -413,6 +428,9 @@ dialog.config { width:min(900px,94vw); }
   .dialog-actions,.dialog-head,.config-note { padding:13px; }
   .dialog-actions { gap:6px; flex-wrap:wrap; }
   .dialog-body { padding:16px; font-size:13.5px; }
+  .group-fields { grid-template-columns:1fr 1fr; gap:8px 12px; }
+  .group-fields label:first-child { grid-column:1 / -1; }
+  .group-fields button { grid-column:2; justify-self:end; height:25px; }
   .table-scroll { margin:0 13px 12px; }
   .config th:first-child { min-width:175px; position:static; font-size:12px; }
   .config thead th:first-child { position:sticky; }
@@ -428,8 +446,10 @@ dialog.config { width:min(900px,94vw); }
 }
 @media (max-width:620px) {
   .procedure { min-width:0; font-size:12.5px; line-height:1.58; }
-  .procedure :is(th,td),.procedure thead th:first-child,.procedure tbody th { padding:9px 7px; }
-  .procedure .action-col,#workspace[data-phase=waiting] #steps .action-col { width:40%; }
+  .procedure :is(th,td) { padding:9px 6px; }
+  .procedure .number-col { width:36px; }
+  .procedure .step-group th { padding:7px 10px; }
+  .procedure .action-col,#workspace[data-phase=waiting] #steps .action-col { width:33%; }
   .procedure .result-col,#workspace[data-phase=waiting] #steps .result-col { width:25%; }
   .procedure .step-title { font-size:13px; }
   .procedure .num { width:18px; height:18px; font-size:11px; }
@@ -450,6 +470,10 @@ dialog.config { width:min(900px,94vw); }
   #actions { margin-top:3px; }
   #actions .secondary svg { display:none; }
   .panel-heading h2 svg,.switch svg { display:none; }
+  #editGroups svg { display:none; }
+  .steps .panel-heading { flex-wrap:wrap; padding-block:8px; gap:6px; }
+  .steps .panel-heading .quiet { font-size:11.5px; }
+  #editGroups:not([hidden])+#toggleAll { padding-left:6px; }
   .panel-heading h2 { font-size:13px; }
   #context { flex-wrap:wrap; gap:4px; }
   .switch button { font-size:11.5px; padding-inline:6px; }

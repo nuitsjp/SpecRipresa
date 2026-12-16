@@ -21,7 +21,9 @@ function help() {
   openDialog("SpecRipresa の使い方", `<div class="dialog-body guide">
     <p>備品購入申請を題材にした、テスト仕様書の操作モックです。実際の申請や決裁は行いません。</p>
     <h3>${icon("book")}仕様を読む</h3>
-    <p>テスト手順は操作、期待値、結果の順に読みます。行を押すと操作前後の画像や動画が切り替わります。「仕様の詳細」では前提から終了時の状態まで読めます。</p>
+    <p>テスト手順は番号、操作、期待値、結果の順に並びます。行を押すと操作前後の画像や動画が切り替わります。「仕様の詳細」では前提から終了時の状態まで読めます。</p>
+    <h3>${icon("layers")}手順をまとめる</h3>
+    <p>「グループ編集」で名前と開始・終了の番号を指定します。グループは1段階で、解除しても手順は残ります。変更はこのブラウザーに保存され、過去の実行履歴には影響しません。</p>
     <h3>${icon("people")}テストを実行する</h3>
     <p>伴奏モードは目視確認で止まります。すべての項目を判定し、コメントを必要に応じて残して「記録して次へ」を押します。保留が残ると結果は「要確認」です。</p>
     <p>自動モードは目視確認を省略します。どちらのモードも、WPF サンプルで事前に検証・生成した動画と自動確認結果を再生します。下の再生ボタンだけでは判定や履歴は残りません。</p>
@@ -30,6 +32,66 @@ function help() {
     <h3>${icon("tune")}分類を変える</h3>
     <p>「分類設定」で階層の追加・削除・並べ替えができます。分類と履歴はこのブラウザー内に保存し、外部へ送信しません。</p>
   </div>`);
+}
+
+function editGroups(groups) {
+  const options = selected => scenario.steps.map((key, i) =>
+    `<option value="${i + 1}" ${i + 1 === selected ? "selected" : ""}>${i + 1}　${sample.steps[key].title}</option>`).join("");
+  const rows = groups.map((group, i) => `<div class="group-fields">
+    <label>グループ名<input name="name" required maxlength="48" value="${escapeText(group.name)}" placeholder="例　申請内容を入力する"></label>
+    <label>開始番号<select name="first">${options(group.first)}</select></label>
+    <label>終了番号<select name="last">${options(group.last)}</select></label>
+    <button type="button" class="quiet" data-remove="${i}">${icon("close", 14)}解除</button>
+  </div>`).join("");
+  openDialog("手順のグループ編集", `<form id="groupForm">
+    <div class="dialog-body">
+      <h3>${scenario.id}　${scenario.title}</h3>
+      <p>連続する手順を1段階でまとめます。同じ手順を複数のグループには入れられません。</p>
+      ${rows}
+      <button type="button" class="quiet" id="addGroup">${icon("plus", 16)}グループを追加</button>
+    </div>
+    <div class="dialog-actions">
+      <button type="button" class="quiet" id="resetGroups">${icon("reset", 16)}初期設定に戻す</button><div class="spacer"></div>
+      ${button("close", "キャンセル", "", "secondary", 'type="button"')}<button class="primary" type="submit">保存</button>
+    </div>
+  </form>`, "group-editor");
+  const form = $("#groupForm");
+  const fields = $$(".group-fields");
+  const read = () => fields.map(row => ({
+    name: row.querySelector("input").value.trim(),
+    first: Number(row.querySelector("[name=first]").value),
+    last: Number(row.querySelector("[name=last]").value)
+  }));
+  let free;
+  form.oninput = () => {
+    const entries = read();
+    free = scenario.steps.findIndex((_, i) => !entries.some(g => g.first <= i + 1 && i + 1 <= g.last)) + 1;
+    $("#addGroup").disabled = !free;
+    fields.forEach((row, i) => {
+      const { name, first, last } = entries[i];
+      const overlap = entries.slice(0, i).some(g => g.first <= last && first <= g.last);
+      row.querySelector("input").setCustomValidity(name ? "" : "グループ名を入力してください。");
+      row.querySelector("[name=last]").setCustomValidity(first > last ? "開始番号以降の手順を選んでください。" :
+        overlap ? "他のグループと重ならない範囲を選んでください。" : "");
+    });
+  };
+  form.oninput();
+  $("#addGroup").onclick = () => {
+    editGroups([...read(), { name: "", first: free, last: free }]);
+    $$(".group-fields input").at(-1).focus();
+  };
+  for (const control of $$("[data-remove]")) {
+    control.onclick = () => editGroups(read().filter((_, i) => i !== Number(control.dataset.remove)));
+  }
+  $("#resetGroups").onclick = () => editGroups(scenario.stepGroups ?? []);
+  form.onsubmit = event => {
+    event.preventDefault();
+    savedGroups[scenario.id] = read().sort((a, b) => a.first - b.first);
+    localStorage.setItem(groupKey, JSON.stringify(savedGroups));
+    modal.close();
+    renderSteps(true);
+    notify("手順のグループを保存しました");
+  };
 }
 
 let draft;
@@ -167,6 +229,7 @@ const commands = {
   spec: () => loadScenario(scenario),
   history: historyPage,
   all: () => { expanded = !expanded; renderSteps(true); },
+  groups: () => { movie.pause(); editGroups(stepGroupsFor(scenario)); },
   config: () => { draft = structuredClone(layout); config(); },
   defaults: () => { draft = initialLayout(); config(); },
   close: () => modal.close(),

@@ -37,11 +37,20 @@ for (const group of spec.groups) {
       "",
       "**前提**　" + given,
       "",
-      "| # | 手順 | 操作 | 期待結果 | 目視確認 |",
-      "| --- | --- | --- | --- | --- |"
+      "| 番号 | 操作 | 期待値 | 結果 |",
+      "| ---: | --- | --- | --- |"
     );
+    let last = 0;
+    for (const group of scenario.stepGroups ?? []) {
+      assert(group.name.trim() && Number.isInteger(group.first) && Number.isInteger(group.last)
+        && last < group.first && group.first <= group.last && group.last <= steps.length,
+        id + " のグループ名または手順の範囲が不正です。");
+      last = group.last;
+    }
     let previous;
     for (const [index, key] of steps.entries()) {
+      const group = scenario.stepGroups?.find(g => g.first === index + 1);
+      if (group) lines.push("| | **" + group.name + "**（手順 " + group.first + "〜" + group.last + "） | | |");
       const step = spec.steps[key];
       assert(step && spec.views[step.from] && spec.views[step.to], id + " " + key);
       if (previous) assert.equal(step.from, previous, id + " " + key);
@@ -49,7 +58,8 @@ for (const group of spec.groups) {
       usedViews.add(step.from);
       usedViews.add(step.to);
       assert.equal((spec.secondsPerStep * 20) % step.script.length, 0, key);
-      lines.push("| " + [index + 1, step.title, step.action, step.expected, step.checks?.join("<br>") ?? "—"].join(" | ") + " |");
+      lines.push("| " + (index + 1) + " | **" + step.title + "**<br>" + step.action + " | " + step.expected + " | |");
+      for (const check of step.checks ?? []) lines.push("| | | **目視**　" + check + " | |");
     }
     lines.push("", "**終了時の状態**　" + outcome, "",
       "[操作動画を開く](../mock/media/" + id + ".webm) ・ [モックで確認する](../mock/index.html#" + id + ")", "");

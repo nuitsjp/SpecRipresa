@@ -34,10 +34,10 @@ function buildTree(layout, search) {
   return root;
 }
 
-function newRun(scenario, mode, layout) {
+function newRun(scenario, mode, layout, stepGroups) {
   return {
     scenario: scenario.id, title: scenario.title, mode,
-    path: groupsFor(layout, scenario.id), started: Date.now(), results: []
+    path: groupsFor(layout, scenario.id), stepGroups, started: Date.now(), results: []
   };
 }
 
@@ -47,7 +47,7 @@ function completeStep(run, scenario, index) {
   const observed = globalThis.observations[scenario.steps[index]];
   const expected = sample.views[step.to];
   run.results.push({
-    title: step.title, action: step.action, expected: step.expected,
+    number: index + 1, title: step.title, action: step.action, expected: step.expected,
     startSeconds: index * sample.secondsPerStep, endSeconds: (index + 1) * sample.secondsPerStep,
     before: "media/" + step.from + ".png", after: "media/" + step.to + ".png",
     movie: "media/" + scenario.id + ".webm",

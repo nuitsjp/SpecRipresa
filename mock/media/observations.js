@@ -56,7 +56,35 @@ globalThis.observations = {
     "editable": true,
     "canReview": false
   },
-  "fill": {
+  "enterAmount": {
+    "after": {
+      "role": "申請者",
+      "status": "下書き",
+      "item": "27インチ 液晶モニター",
+      "amount": "38500",
+      "purpose": "",
+      "comment": "",
+      "error": ""
+    },
+    "number": "",
+    "editable": true,
+    "canReview": false
+  },
+  "enterItem": {
+    "after": {
+      "role": "申請者",
+      "status": "下書き",
+      "item": "27インチ 液晶モニター",
+      "amount": "",
+      "purpose": "",
+      "comment": "",
+      "error": ""
+    },
+    "number": "",
+    "editable": true,
+    "canReview": false
+  },
+  "enterPurpose": {
     "after": {
       "role": "申請者",
       "status": "下書き",

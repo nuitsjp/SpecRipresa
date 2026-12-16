@@ -6,7 +6,11 @@
   const purpose = "会議室で資料を共有するため";
   const comment = "見積書の金額は35,800円です。金額を修正してください。";
   const blank = { role: "申請者", status: "下書き", item: "", amount: "", purpose: "", comment: "", error: "" };
-  const filled = { ...blank, item, amount, purpose };
+  const named = { ...blank, item };
+  const priced = { ...named, amount };
+  const filled = { ...priced, purpose };
+  const applicationSteps = ["enterItem", "enterAmount", "enterPurpose"];
+  const applicationGroup = { name: "申請内容を入力する", first: 1, last: applicationSteps.length };
   const submitted = { ...filled, status: "承認待ち" };
   const reviewing = { ...submitted, role: "承認者" };
   const approved = { ...reviewing, status: "承認済み" };
@@ -37,7 +41,8 @@
         goal: "申請者が備品の購入を申請し、承認者が決裁した結果を申請者が確認できること。",
         given: "青木 遥が新規申請を開いている。見積書の金額は38,500円。",
         outcome: "申請番号 REQ-001 は承認済みになり、申請者は内容を変更できない。",
-        steps: ["fill", "submit", "inspect", "approve", "confirm"]
+        stepGroups: [applicationGroup],
+        steps: [...applicationSteps, "submit", "inspect", "approve", "confirm"]
       },
       {
         id: "B-02", path: ["備品購入"], title: "差し戻し後の再申請",
@@ -50,7 +55,8 @@
         id: "F-01", path: ["備品購入", "購入申請"], title: "新規申請を提出する",
         goal: "必須項目が揃った申請に番号が付き、承認待ちになること。",
         given: "青木 遥が新規申請を開いている。", outcome: "申請番号 REQ-001 が発行される。",
-        steps: ["fill", "submit"]
+        stepGroups: [applicationGroup],
+        steps: [...applicationSteps, "submit"]
       },
       {
         id: "F-02", path: ["備品購入", "購入申請"], title: "品名の未入力を検出する",
@@ -90,7 +96,7 @@
       }
     ],
     views: {
-      blank, filled, submitted, reviewing, approved,
+      blank, named, priced, filled, submitted, reviewing, approved,
       confirmed: { ...approved, role: "申請者" },
       returned, revising, revised, resubmitted, reviewed, accepted,
       finished: { ...accepted, role: "申請者" },
@@ -101,11 +107,23 @@
       commentError: { ...reviewing, error: "差し戻し理由を入力してください。" }
     },
     steps: {
-      fill: {
-        title: "申請内容を入力する", from: "blank", to: "filled",
-        action: "品名に「27インチ 液晶モニター」、金額に「38500」、購入理由に「会議室で資料を共有するため」と入力する。",
-        expected: "3項目が入力され、下書きのまま「申請する」を押せる。",
-        script: [["Item", item], ["Amount", amount], ["Purpose", purpose]]
+      enterItem: {
+        title: "品名を入力する", from: "blank", to: "named", field: "item",
+        action: item,
+        expected: "品名に「" + item + "」と表示される。",
+        script: [["Item", item]]
+      },
+      enterAmount: {
+        title: "金額を入力する", from: "named", to: "priced", field: "amount",
+        action: amount,
+        expected: "金額に「" + amount + "」と表示され、品名が残る。",
+        script: [["Amount", amount]]
+      },
+      enterPurpose: {
+        title: "購入理由を入力する", from: "priced", to: "filled", field: "purpose",
+        action: purpose,
+        expected: "購入理由が表示され、下書きのまま「申請する」を押せる。",
+        script: [["Purpose", purpose]]
       },
       submit: {
         title: "申請を提出する", from: "filled", to: "submitted",
@@ -116,7 +134,7 @@
       },
       inspect: {
         title: "承認者が内容を確認する", from: "submitted", to: "reviewing",
-        action: "右上の切り替えボタンで承認者の森 健太に切り替え、品名と金額を見積書と照合する。",
+        action: "右上で森 健太に切り替え、品名と金額を見積書と照合する。",
         expected: "品名と金額38,500円が保持され、「承認する」と「差し戻す」が表示される。",
         script: [["SwitchRole"]]
       },
