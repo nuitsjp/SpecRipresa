@@ -29,6 +29,7 @@ let videoReady = false;
 const seconds = sample.secondsPerStep;
 const duration = () => scenario.steps.length * seconds;
 const busy = () => ["running", "paused", "waiting"].includes(phase);
+const autoRunning = () => mode === "auto" && phase === "running";
 const collapsed = new Set();
 const modal = $("#modal");
 let toastTimer;
@@ -85,7 +86,8 @@ function renderHeading() {
   const active = phase === "running";
   let controls;
   if (busy()) {
-    const running = button(active ? "pause" : "resume", active ? "一時停止" : "再開", active ? "pause" : "play", "primary");
+    const running = autoRunning() ? '<span class="live">実行中</span>' :
+      button(active ? "pause" : "resume", active ? "一時停止" : "再開", active ? "pause" : "play", "primary");
     controls = `<span class="mode-text">${modeLabel[mode]}</span>` +
       (phase === "waiting" ? `<span class="checking">${icon("eye")}目視確認待ち</span>` : running) +
       iconButton("stop", "stop", "実行を中断");
@@ -95,8 +97,8 @@ function renderHeading() {
   } else {
     controls = `<label class="mode-select">${icon(mode === "guided" ? "people" : "auto")}
       <select id="mode" aria-label="実行モード">
-        <option value="guided" ${mode === "guided" ? "selected" : ""}>伴奏モード</option>
-        <option value="auto" ${mode === "auto" ? "selected" : ""}>自動モード</option>
+        <option value="guided" ${mode === "guided" ? "selected" : ""}>${modeLabel.guided}</option>
+        <option value="auto" ${mode === "auto" ? "selected" : ""}>${modeLabel.auto}</option>
       </select>${icon("down", 14)}</label>` +
       button("start", "テストを実行", "play", "primary");
   }
@@ -105,7 +107,7 @@ function renderHeading() {
   $("#result").innerHTML = phase === "review" ? runBanner() : "";
   $("#workspace").dataset.phase = phase;
   $("#editGroups").hidden = phase !== "read";
-  $("#toggleAll").hidden = busy();
+  $("#toggleAll").hidden = busy() || mode === "auto";
 }
 
 function runBanner() {
@@ -114,7 +116,7 @@ function runBanner() {
     <strong class="badge ${info.status}">${statusText[info.status]}</strong>
     <span>${dateText(run.started)}</span><span>${modeLabel[run.mode]}</span>
     <span>自動確認 <b>${info.auto} / ${scenario.steps.length}</b></span>
-    <span>目視判定 ${verdictSummary(info, scenario)}</span>
+    ${run.mode === "guided" ? `<span>目視判定 ${verdictSummary(info, scenario)}</span>` : ""}
     ${button("export", "結果を保存", "download", "quiet")}
   </div>`;
 }
@@ -145,7 +147,7 @@ function resultCell(result, selected, detail, i) {
     const label = active ? (phase === "paused" ? "一時停止" : "実行中") : "未実行";
     return `<span class="state ${active ? "active" : ""}">${icon(active ? "play" : "time", 14)}${label}</span>`;
   }
-  const { status, held, skipped } = summary({ results: [result] });
+  const { status, held, skipped } = summary({ mode, results: [result] });
   const waiting = selected && phase === "waiting" && status === "pending";
   const label = waiting ? "目視待ち" : status === "pending" && held ? "保留" : statusText[status];
   const symbol = { ok: "check", ng: "close", pending: "eye" }[status];
@@ -174,7 +176,7 @@ function stepTable(detail = false) {
     const step = sample.steps[key];
     const selected = index === i;
     const result = run?.results[i];
-    const checks = step.checks ?? [];
+    const checks = checksFor(step, mode);
     const asking = !detail && selected && phase === "waiting";
     const showChecks = detail || expanded || selected;
     const visual = showChecks ? checks.map((text, n) => {
@@ -247,7 +249,7 @@ function renderContext() {
       : "未実行の手順です。参考用のサンプル画面を表示しています。";
   } else {
     content = `${icon(mode === "guided" ? "people" : "auto", 17)}
-      ${mode === "guided" ? "伴奏モードでは、目視確認のある手順で一時停止します。" : "自動モードでは、目視項目を未判定のまま最後まで再生します。"}`;
+      ${mode === "guided" ? "伴走モードでは、目視確認のある手順で一時停止します。" : "自動モードでは、全手順を実行して取得した値と期待値から合否を判定します。"}`;
   }
   $("#context").innerHTML = content;
   $("#viewTitle").textContent = phase === "review" ? "実行記録" : busy() ? "実行画面" : "画面プレビュー";
@@ -321,6 +323,7 @@ function renderPlayer() {
 
 function updatePlay() {
   const play = $("#play");
+  play.hidden = autoRunning();
   play.disabled = !videoReady;
   play.title = play.ariaLabel = movie.paused ? (phase === "waiting" ? "この手順を再生" : "再生") : "一時停止";
   play.innerHTML = icon(movie.paused ? "play" : "pause", 16);
@@ -366,7 +369,7 @@ function syncPlayer() {
 }
 
 function playToggle() {
-  if (!videoReady) return;
+  if (!videoReady || autoRunning()) return;
   if (phase === "running") return pauseRun();
   if (phase === "paused") return resumeRun();
   if (!movie.paused) return movie.pause();
@@ -395,8 +398,7 @@ function tick() {
         setView("after");
       } else {
         completeStep(run, scenario, index);
-        const check = stepOf(scenario, index).checks;
-        if (check?.length && mode === "guided") {
+        if (run.results[index].checks.length) {
           phase = "waiting";
           if ($("#viewer").classList.contains("enlarged")) commands.expand();
           setView("after");

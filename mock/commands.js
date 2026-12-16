@@ -25,8 +25,9 @@ function help() {
     <h3>${icon("layers")}手順をまとめる</h3>
     <p>「グループ編集」で名前と開始・終了の番号を指定します。グループは1段階で、解除しても手順は残ります。変更はこのブラウザーに保存され、過去の実行履歴には影響しません。</p>
     <h3>${icon("people")}テストを実行する</h3>
-    <p>伴奏モードは目視確認で止まります。すべての項目を判定し、コメントを必要に応じて残して「記録して次へ」を押します。保留が残ると結果は「要確認」です。</p>
-    <p>自動モードは目視確認を省略します。どちらのモードも、WPF サンプルで事前に検証・生成した動画と自動確認結果を再生します。下の再生ボタンだけでは判定や履歴は残りません。</p>
+    <p>自動モードでは全手順を続けて実行し、取得した値と期待値を照合して合否を確定します。</p>
+    <p>伴走モードでは自動確認に加え、目視確認のある手順で止まります。各項目を判定し、必要に応じてコメントを残して「記録して次へ」を押します。保留が残ると結果は「要確認」です。</p>
+    <p>どちらのモードも、WPF サンプルで事前に取得した動画と画面の値を使います。下の再生ボタンだけでは判定や履歴は残りません。</p>
     <h3>${icon("history")}結果を見直す</h3>
     <p>実行履歴から記録を選び、手順ごとに動画と判定を見直せます。「結果を保存」で記録を JSON 形式で保存できます。</p>
     <h3>${icon("tune")}分類を変える</h3>
@@ -180,7 +181,7 @@ function historyPage() {
       <span><strong class="badge ${info.status}">${statusText[info.status]}</strong></span>
       <span><small>${record.scenario}</small>${escapeText(record.title)}</span><span>${dateText(record.started)}</span>
       <span>${modeLabel[record.mode]}</span><span>${info.auto} / ${target.steps.length}</span>
-      <span>${verdictSummary(info, target)}</span>${icon("right", 15)}
+      <span>${record.mode === "guided" ? verdictSummary(info, target) : ""}</span>${icon("right", 15)}
     </button>`;
   }).join("");
   $("#history").innerHTML = `<div class="history-inner">
@@ -194,11 +195,12 @@ function rowsOrEmpty(rows) {
   if (!rows) return `<div class="empty-history">${icon("history", 32)}<h2>まだ実行履歴はありません</h2>
     <p>テストを実行すると、結果がこのブラウザーに保存されます。</p>${button("spec", "仕様書を開く", "book", "primary")}</div>`;
   return `<div class="records"><div class="run-row"><span>結果</span><span>シナリオ</span><span>開始日時</span><span>実行モード</span>
-    <span>自動確認</span><span>目視判定・内訳</span></div>${rows}</div>`;
+    <span>自動確認</span><span>${runs.some(r => r.mode === "guided") ? "目視判定・内訳" : ""}</span></div>${rows}</div>`;
 }
 
 function saveRun() {
-  const json = JSON.stringify({ ...run, summary: summary(run) }, null, 2);
+  const results = run.results.map(step => ({ ...step, checks: checksFor(step, run.mode) }));
+  const json = JSON.stringify({ ...run, results, summary: summary(run) }, null, 2);
   const link = document.createElement("a");
   link.download = run.scenario + "-" + run.started + ".json";
   link.href = URL.createObjectURL(new Blob([json], {type:"application/json"}));
@@ -207,10 +209,15 @@ function saveRun() {
 }
 
 function stopDialog() {
+  if (autoRunning()) {
+    modal.addEventListener("close", () => {
+      if (phase === "paused") resumeRun();
+    }, { once: true });
+  }
   if (phase === "running") pauseRun();
   if (!movie.paused) movie.pause();
   openDialog("テストを中断しますか？", `<div class="dialog-body">
-    <p>ここまでの結果を「中断」として履歴に残します。記録前の判定とコメントは保存されません。</p></div>
+    <p>ここまでの結果を「中断」として履歴に残します。${phase === "waiting" ? "記録前の判定とコメントは保存されません。" : ""}</p></div>
     <div class="dialog-actions">${button("close", "キャンセル", "")}${button("end", "中断する", "stop", "danger")}</div>`);
 }
 
@@ -255,12 +262,13 @@ document.addEventListener("click", event => {
   if (target.dataset.record !== undefined) {
     const i = Number(target.dataset.record);
     const record = run.results[i];
+    const checks = checksFor(record, run.mode);
     selectStep(i);
     openDialog(`手順 ${i + 1}　${record.title}`, `<div class="dialog-body result-detail">
       <h3>WPF から取得した値</h3>
       ${observationTable(record)}
       <p>自動確認　${record.automated ? "合格" : "不合格"}　${dateText(record.completed)}</p>
-      ${record.checks.length ? `<h3>目視確認</h3>${record.checks.map(c => `<p><span class="verdict ${verdictColor[c.verdict] ?? ""}">${verdictName[c.verdict] ?? "未判定"}</span>${escapeText(c.text)}</p>`).join("")}` : ""}
+      ${checks.length ? `<h3>目視確認</h3>${checks.map(c => `<p><span class="verdict ${verdictColor[c.verdict] ?? ""}">${verdictName[c.verdict] ?? "未判定"}</span>${escapeText(c.text)}</p>`).join("")}` : ""}
       ${record.comment ? `<p>コメント　${escapeText(record.comment)}</p>` : ""}
       ${record.judged ? `<p>判定日時　${dateText(record.judged)}</p>` : ""}
     </div>`);
@@ -271,7 +279,7 @@ document.addEventListener("click", event => {
     event.preventDefault();
     if (["add", "remove", "earlier", "later"].includes(data.action))
       return editColumns(data.action, Number(data.col));
-    if (["help", "detail"].includes(data.action)) {
+    if (["help", "detail"].includes(data.action) && !autoRunning()) {
       if (phase === "running") pauseRun();
       else movie.pause();
     }
@@ -300,7 +308,9 @@ $("#search").oninput = renderTree;
 $("#actions").onchange = event => {
   if (event.target.id === "mode") {
     mode = event.target.value;
+    expanded = false;
     renderHeading();
+    renderSteps(true);
     renderContext();
     $("#mode").focus();
   }

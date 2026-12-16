@@ -17,7 +17,8 @@ const lines = [
   spec.description,
   "",
   "各シナリオは独立しています。前提に示した状態から開始し、他のシナリオの結果は引き継ぎません。",
-  "自動確認では、画面の値、申請状態、編集の可否、ボタンの表示を照合します。目視確認は担当者が画像や動画を見て判定します。",
+  "自動モードは全手順を実行し、画面の値や申請状態などの自動確認だけで合否を決めます。",
+  "「目視」の行は伴走モード専用です。該当する手順で一時停止し、担当者が画像や動画を見て判定します。",
   ""
 ];
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -50,7 +51,10 @@ for (const group of spec.groups) {
     let previous;
     for (const [index, key] of steps.entries()) {
       const group = scenario.stepGroups?.find(g => g.first === index + 1);
-      if (group) lines.push("| | **" + group.name + "**（手順 " + group.first + "〜" + group.last + "） | | |");
+      if (group) {
+        const range = group.first === group.last ? group.first : group.first + "〜" + group.last;
+        lines.push("| | **" + group.name + "**（手順 " + range + "） | | |");
+      }
       const step = spec.steps[key];
       assert(step && spec.views[step.from] && spec.views[step.to], id + " " + key);
       if (previous) assert.equal(step.from, previous, id + " " + key);

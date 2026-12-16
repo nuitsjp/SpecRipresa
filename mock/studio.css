@@ -127,15 +127,16 @@ kbd { background:white; border:1px solid #dce2eb; border-radius:4px; font:12px/1
 .procedure .number-col { width:54px; }
 .procedure .action-col { width:38%; }
 .procedure .result-col { width:21%; }
-.procedure :is(th,td) { vertical-align:top; padding:10px 14px; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+.procedure :is(th,td) { vertical-align:top; padding:8px 14px; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
 .procedure thead th {
   background:#f7f9fc; color:#53627b; font-size:12.5px; font-weight:600; letter-spacing:.04em;
   padding-block:10px; position:sticky; top:0; z-index:1;
 }
 .procedure thead th:first-child,.procedure .step-number { padding-inline:2px; text-align:center; }
+.procedure .step-number { vertical-align:middle; }
 .procedure .operation { font-weight:400; }
 .procedure tbody td,.procedure th+th { border-left:1px solid #e7ecf3; }
-.procedure .step-group th { background:#edf2fa; padding:8px 18px; font-weight:650; color:#354969; }
+.procedure .step-group th { background:#edf2fa; padding:7px 18px; font-weight:650; color:#354969; }
 .step-group div { display:flex; align-items:center; gap:10px; }
 .step-group svg { color:#5876ad; }
 .step-group small { color:#607492; font-size:12px; font-weight:500; white-space:nowrap; }
@@ -150,7 +151,7 @@ kbd { background:white; border:1px solid #dce2eb; border-radius:4px; font:12px/1
 .selected .step-title,#steps .step-title:hover:not(:disabled) { color:var(--blue-dark); }
 .procedure .step-title+p { margin-top:4px; color:#41516b; }
 .num {
-  display:inline-flex; align-items:center; justify-content:center; width:23px; height:23px; flex:none;
+  display:flex; align-items:center; justify-content:center; width:23px; height:23px; margin-inline:auto;
   border-radius:50%; color:#526580; font:600 13px/1 "Segoe UI",sans-serif; font-variant-numeric:tabular-nums;
 }
 .selected .num { background:var(--blue); color:white; }
@@ -441,7 +442,7 @@ dialog.group-editor { width:min(850px,94vw); }
   .run-row span:nth-child(3) { grid-column:2; }
   .run-row span:nth-child(4) { grid-column:1; }
   .run-row > span:nth-child(6) { grid-row:3; grid-column:2; font-size:12px; }
-  .run-row > span:nth-child(6)::before { content:"目視判定　"; color:var(--sub); }
+  .run-row > span:nth-child(6):not(:empty)::before { content:"目視判定　"; color:var(--sub); }
   .run-row:first-child { display:none; }
 }
 @media (max-width:620px) {
