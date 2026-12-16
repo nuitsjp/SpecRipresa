@@ -4,17 +4,17 @@
 
 SpecRipresa（スペックリプレーザ）は、WPF アプリのための「伴奏可能なテスト仕様書」の操作モックです。備品購入を例に、申請者と承認者をまたぐ一連の業務と、個々の機能のテストを同じ画面からたどれます。
 
-[テスト仕様書を読む](docs/purchase.md)　·　[サンプル一式をダウンロード](https://github.com/nuitsjp/SpecRipresa/archive/refs/heads/main.zip)　·　[WPF アプリのコード](samples/PurchaseApp)
+**[ブラウザーでモックを開く](https://nuitsjp.github.io/SpecRipresa/index.html)**　·　[テスト仕様書を読む](docs/purchase.md)　·　[サンプル一式をダウンロード](https://github.com/nuitsjp/SpecRipresa/archive/refs/heads/main.zip)　·　[WPF アプリのコード](samples/PurchaseApp)
 
 ![申請から承認までの手順と、対応する備品購入申請の画面](docs/studio.png)
 
 ## 最初のテストを試す
 
-1. ZIP を展開して、`mock/index.html` を Edge または Chrome で開きます。ブラウザーだけで試せます。
-2. 「申請から承認まで」の手順を押し、「操作前」「操作後」「動画」を切り替えてみてください。「仕様の詳細」には、前提や終了時の状態もあります。
-3. 「伴奏モード」で「テストを実行」を押します。手順 2 で申請番号と状態を確認し、合格・不合格・保留のいずれかを選んで「記録して次へ」を押します。
+1. [モックの入口](https://nuitsjp.github.io/SpecRipresa/index.html)を開きます。オフラインで試すときは ZIP を展開して、`mock/index.html` を Edge または Chrome で開きます。
+2. 「申請から承認まで」の手順は、左から「操作」「期待値」「結果」の順に並びます。行を選んで「操作前」「操作後」「動画」を切り替えてみてください。「仕様の詳細」には、前提や終了時の状態もあります。
+3. 「伴奏モード」で「テストを実行」を押します。手順 2 で申請番号と状態を確認し、目視項目の右にある結果欄で合格・不合格・保留のいずれかを選んで「記録して次へ」を押します。
 4. 手順 4 では 2 項目を個別に判定します。片方を不合格にすると、実行後にその手順が開きます。
-5. 「実行履歴」から結果を開くと、目視判定、コメント、WPF から取得した値、操作前後の画像と動画を見直せます。「結果を保存」で JSON を、プレーヤーの保存ボタンで動画を取得できます。
+5. 「実行履歴」で記録を開き、結果欄の「詳細」を押すと WPF から取得した値、判定、コメントを見直せます。「結果を保存」で JSON を、プレーヤーの保存ボタンで動画を取得できます。
 
 ![承認後に表示と金額を目視で確認する場面](docs/checkpoint.png)
 
@@ -69,4 +69,12 @@ node tools/sample.mjs --verify
 
 ```powershell
 node tools/sample.mjs --generate
+```
+
+## 公開モックを更新する
+
+GitHub Pages は `gh-pages` ブランチのルートから配信します。`main` で `mock/` の変更をコミットしてプッシュしたら、リポジトリのルートで次を実行します。`mock/` 内のファイルだけが公開ページに反映されます。
+
+```powershell
+git subtree push --prefix=mock origin gh-pages
 ```
