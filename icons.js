@@ -15,6 +15,7 @@ const paths = {
   folder: "M3 7V5a1 1 0 0 1 1-1h6l2 2h8a1 1 0 0 1 1 1v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7ZM3 9h18",
   doc: "M5 4a1.5 1.5 0 0 1 1.5-1.5H14l5 5V20a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 20ZM14 3v5h5M9 12h6m-6 4h5",
   list: "M9 6h12M9 12h12M9 18h12M3 6h1m-1 6h1m-1 6h1",
+  layers: "m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5",
   monitor: "M4 3h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V5q0-2 2-2M12 17v4m-4 0h8",
   film: "M3 5h18v14H3zM7 5v14M17 5v14M3 10h4m-4 4h4m10-4h4m-4 4h4",
   download: "M12 3v12M7 10l5 5 5-5M4 15v5h16v-5",

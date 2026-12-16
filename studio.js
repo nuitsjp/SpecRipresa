@@ -10,7 +10,10 @@ const dateText = timestamp => new Date(timestamp).toLocaleString("ja-JP", {
   year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
 });
 const stateKey = "SpecRipresa.classification";
-const historyKey = "SpecRipresa.runs";
+const groupKey = "SpecRipresa.stepGroups";
+const historyKey = "SpecRipresa.runs.v2";
+const savedGroups = JSON.parse(localStorage.getItem(groupKey)) ?? {};
+const stepGroupsFor = scenario => savedGroups[scenario.id] ?? scenario.stepGroups ?? [];
 let layout = JSON.parse(localStorage.getItem(stateKey)) ?? initialLayout();
 let runs = JSON.parse(localStorage.getItem(historyKey)) ?? [];
 let scenario = scenarios.find(s => s.id === location.hash.slice(1)) ?? scenarios[0];
@@ -101,6 +104,7 @@ function renderHeading() {
   if ($('[data-action="start"]')) $('[data-action="start"]').disabled = !videoReady;
   $("#result").innerHTML = phase === "review" ? runBanner() : "";
   $("#workspace").dataset.phase = phase;
+  $("#editGroups").hidden = phase !== "read";
   $("#toggleAll").hidden = busy();
 }
 
@@ -147,7 +151,8 @@ function resultCell(result, selected, detail, i) {
   const symbol = { ok: "check", ng: "close", pending: "eye" }[status];
   const { after } = result.observed;
   const amount = after.amount && Number(after.amount).toLocaleString("ja-JP") + "円";
-  const actual = after.error || [after.status, amount].filter(Boolean).join("　");
+  const field = stepOf(scenario, i).field;
+  const actual = field ? after[field] : after.error || [after.status, amount].filter(Boolean).join("　");
   const showValues = phase === "review" && !detail;
   return `<span class="state ${status}">${icon(symbol, 14)}${label}</span>
     <p class="actual">${escapeText(actual)}</p>
@@ -164,6 +169,7 @@ function checkChoices(n) {
 }
 
 function stepTable(detail = false) {
+  const groups = run ? run.stepGroups : stepGroupsFor(scenario);
   const rows = scenario.steps.map((key, i) => {
     const step = sample.steps[key];
     const selected = index === i;
@@ -180,26 +186,33 @@ function stepTable(detail = false) {
         <td>${answer}</td>
       </tr>`;
     }).join("") : "";
-    const title = `<span class="num">${i + 1}</span><span>${step.title}</span>`;
+    const group = groups.find(g => g.first <= i + 1 && i + 1 <= g.last);
+    const groupId = (detail ? "detail-" : "") + "group-" + group?.first;
+    const groupHeading = group?.first === i + 1 ? `<tbody class="step-group"><tr>
+      <th colspan="4"><div>${icon("layers", 16)}<span id="${groupId}">${escapeText(group.name)}</span>
+        <small>手順 ${group.first}${group.last === group.first ? "" : "〜" + group.last}</small></div></th>
+    </tr></tbody>` : "";
+    const span = 1 + (showChecks ? checks.length : 0);
     const heading = detail
-      ? `<div class="step-title">${title}</div>`
-      : `<button class="step-title" data-step="${i}" ${busy() ? "disabled" : ""} ${selected ? 'aria-current="step"' : ""}>${title}</button>`;
-    return `<tbody class="step${selected && !detail ? " selected" : ""}">
+      ? `<div class="step-title">${step.title}</div>`
+      : `<button class="step-title" data-step="${i}" ${busy() ? "disabled" : ""} ${selected ? 'aria-current="step"' : ""}>${step.title}</button>`;
+    return `${groupHeading}<tbody class="step${selected && !detail ? " selected" : ""}" ${group ? `aria-labelledby="${groupId}"` : ""}>
       <tr>
-        <th scope="rowgroup" rowspan="${1 + (showChecks ? checks.length : 0)}">
-          ${heading}<p>${step.action}</p>
+        <th scope="rowgroup" class="step-number" rowspan="${span}"><span class="num">${i + 1}</span></th>
+        <th scope="rowgroup" class="operation" rowspan="${span}">
+          ${heading}<p>${escapeText(step.action)}</p>
         </th>
         <td class="expected">${step.expected}
           ${checks.length && !showChecks ? `<span class="eye">${icon("eye", 14)}目視 ${checks.length}件</span>` : ""}
         </td>
         <td class="outcome">${resultCell(result, selected, detail, i)}</td>
       </tr>${visual}
-      ${result?.comment && (detail || selected || expanded) ? `<tr class="comment-row"><td colspan="3">判定コメント　${escapeText(result.comment)}</td></tr>` : ""}
+      ${result?.comment && (detail || selected || expanded) ? `<tr class="comment-row"><td colspan="4">判定コメント　${escapeText(result.comment)}</td></tr>` : ""}
     </tbody>`;
   }).join("");
   return `<table class="procedure" aria-label="テスト手順">
-    <colgroup><col class="action-col"><col><col class="result-col"></colgroup>
-    <thead><tr><th scope="col">操作</th><th scope="col">期待値</th><th scope="col">結果</th></tr></thead>
+    <colgroup><col class="number-col"><col class="action-col"><col><col class="result-col"></colgroup>
+    <thead><tr><th scope="col">番号</th><th scope="col">操作</th><th scope="col">期待値</th><th scope="col">結果</th></tr></thead>
     ${rows}
   </table>`;
 }
@@ -213,8 +226,11 @@ function renderSteps(scroll = false) {
   if (scroll) {
     const selected = area.querySelector(".selected");
     const head = area.querySelector("thead").offsetHeight;
-    const top = selected.getBoundingClientRect().top - area.getBoundingClientRect().top;
-    if (top < head || top + selected.offsetHeight > area.clientHeight) area.scrollTop += top - head;
+    const previous = selected.previousElementSibling;
+    const start = previous.classList.contains("step-group") ? previous : selected;
+    const top = start.getBoundingClientRect().top - area.getBoundingClientRect().top;
+    const bottom = selected.getBoundingClientRect().bottom - area.getBoundingClientRect().top;
+    if (top < head || bottom > area.clientHeight) area.scrollTop += top - head;
   }
 }
 
@@ -475,7 +491,7 @@ function startRun() {
   index = 0;
   expanded = false;
   phase = "running";
-  run = newRun(scenario, mode, layout);
+  run = newRun(scenario, mode, layout, stepGroupsFor(scenario));
   $("#workspace").classList.remove("drawer");
   renderTree();
   setView("movie");
