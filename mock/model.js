@@ -1,0 +1,82 @@
+const sample = globalThis.specification;
+const scenarios = sample.scenarios;
+const stepOf = (scenario, index) => sample.steps[scenario.steps[index]];
+const countChecks = scenario => scenario.steps.reduce((sum, key) => sum + (sample.steps[key].checks?.length ?? 0), 0);
+const initialLayout = () => ({
+  levels: [...sample.levels],
+  paths: Object.fromEntries(scenarios.map(s => [s.id, sample.levels.map((_, index) => s.path[index] ?? "")]))
+});
+
+function groupsFor(layout, id) {
+  return layout.levels.flatMap((name, i) => {
+    const value = layout.paths[id][i];
+    return value ? [{ name, value }] : [];
+  });
+}
+
+function buildTree(layout, search) {
+  const root = { folders: [], scenarios: [] };
+  for (const scenario of scenarios) {
+    const path = groupsFor(layout, scenario.id);
+    const text = [scenario.id, scenario.title, scenario.goal, ...path.flatMap(group => [group.name, group.value])].join(" ");
+    if (search && !text.toLowerCase().includes(search.toLowerCase())) continue;
+    let branch = root;
+    for (const { name, value } of path) {
+      let folder = branch.folders.find(f => f.value === value && f.name === name);
+      if (!folder) {
+        folder = { name, value, folders: [], scenarios: [] };
+        branch.folders.push(folder);
+      }
+      branch = folder;
+    }
+    branch.scenarios.push(scenario);
+  }
+  return root;
+}
+
+function newRun(scenario, mode, layout) {
+  return {
+    scenario: scenario.id, title: scenario.title, mode,
+    path: groupsFor(layout, scenario.id), started: Date.now(), results: []
+  };
+}
+
+// 動画生成時に WPF から読み取った値と、各手順が期待する操作後の値を照合する。
+function completeStep(run, scenario, index) {
+  const step = stepOf(scenario, index);
+  const observed = globalThis.observations[scenario.steps[index]];
+  const expected = sample.views[step.to];
+  run.results.push({
+    title: step.title, action: step.action, expected: step.expected,
+    startSeconds: index * sample.secondsPerStep, endSeconds: (index + 1) * sample.secondsPerStep,
+    before: "media/" + step.from + ".png", after: "media/" + step.to + ".png",
+    movie: "media/" + scenario.id + ".webm",
+    observed, automated: Object.entries(expected).every(([k, value]) => observed.after[k] === value),
+    completed: Date.now(),
+    checks: (step.checks ?? []).map(text => ({ text, verdict: null }))
+  });
+}
+
+const modeLabel = { guided: "伴奏モード", auto: "自動モード" };
+const verdictName = { ok: "合格", ng: "不合格", hold: "保留" };
+const verdictColor = { ok: "green", ng: "red", hold: "amber" };
+const statusText = { ok: "合格", ng: "不合格", pending: "要確認", stopped: "中断" };
+
+function summary(run) {
+  const checks = run.results.flatMap(r => r.checks);
+  const rejected = checks.filter(c => c.verdict === "ng").length;
+  const held = checks.filter(c => c.verdict === "hold").length;
+  const skipped = checks.filter(c => !c.verdict).length;
+  const unresolved = held + skipped;
+  const failed = rejected > 0 || run.results.some(r => !r.automated);
+  const status = run.stopped ? "stopped" : failed ? "ng" : unresolved ? "pending" : "ok";
+  return { status, rejected, held, skipped, unresolved, confirmed: checks.length - unresolved, auto: run.results.filter(r => r.automated).length };
+}
+
+function reviewIndex(record) {
+  const problem = record.results.findIndex(r => !r.automated || r.checks.some(c => c.verdict === "ng"));
+  if (problem >= 0) return problem;
+  const pending = record.results.findIndex(r => r.checks.some(c => c.verdict !== "ok"));
+  if (pending >= 0) return pending;
+  return Math.max(0, record.results.length - 1);
+}
