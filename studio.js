@@ -131,53 +131,90 @@ function observationTable(record) {
     ["購入理由", after.purpose], ["差し戻し理由", after.comment], ["エラー", after.error],
     ["申請内容", editable ? "編集可能" : "読み取り専用"], ["決裁ボタン", canReview ? "表示" : "非表示"]
   ];
-  return `<details class="observed"><summary>WPF から取得した値</summary>
-    <dl>${fields.filter(([, value]) => value).map(([key, value]) =>
-      `<dt>${key}</dt><dd>${escapeText(value)}</dd>`).join("")}</dl></details>`;
+  return `<dl>${fields.filter(([, value]) => value).map(([key, value]) =>
+    `<dt>${key}</dt><dd>${escapeText(value)}</dd>`).join("")}</dl>`;
+}
+
+function resultCell(result, selected, detail, i) {
+  if (!result) {
+    const active = selected && (phase === "running" || phase === "paused");
+    const label = active ? (phase === "paused" ? "一時停止" : "実行中") : "未実行";
+    return `<span class="state ${active ? "active" : ""}">${icon(active ? "play" : "time", 14)}${label}</span>`;
+  }
+  const { status, held, skipped } = summary({ results: [result] });
+  const waiting = selected && phase === "waiting" && status === "pending";
+  const label = waiting ? "目視待ち" : status === "pending" && held ? "保留" : statusText[status];
+  const symbol = { ok: "check", ng: "close", pending: "eye" }[status];
+  const { after } = result.observed;
+  const amount = after.amount && Number(after.amount).toLocaleString("ja-JP") + "円";
+  const actual = after.error || [after.status, amount].filter(Boolean).join("　");
+  const showValues = phase === "review" && !detail;
+  return `<span class="state ${status}">${icon(symbol, 14)}${label}</span>
+    <p class="actual">${escapeText(actual)}</p>
+    ${!result.automated ? '<p class="failed">自動確認失敗</p>' : waiting ? '<p class="auto-ok">自動確認済み</p>' :
+      skipped ? `<p>目視未判定 ${skipped}件</p>` : ""}
+    ${showValues ? `<button class="values-link" data-record="${i}" aria-label="手順 ${i + 1} の結果の詳細">詳細${icon("right", 12)}</button>` : ""}`;
+}
+
+function checkChoices(n) {
+  return `<div class="choices" role="radiogroup" aria-labelledby="check-label-${n}">
+    ${Object.entries(verdictName).map(([key, name]) =>
+      `<label class="${verdictColor[key]}"><input form="gate" required type="radio" name="check${n}" value="${key}">${name}</label>`).join("")}
+  </div>`;
+}
+
+function stepTable(detail = false) {
+  const rows = scenario.steps.map((key, i) => {
+    const step = sample.steps[key];
+    const selected = index === i;
+    const result = run?.results[i];
+    const checks = step.checks ?? [];
+    const asking = !detail && selected && phase === "waiting";
+    const showChecks = detail || expanded || selected;
+    const visual = showChecks ? checks.map((text, n) => {
+      const verdict = result?.checks[n].verdict;
+      const label = verdict ? verdictName[verdict] : result ? "未判定" : "未実行";
+      const answer = asking ? checkChoices(n) : `<span class="verdict ${verdictColor[verdict] ?? ""}">${label}</span>`;
+      return `<tr class="check-row">
+        <td ${asking ? `id="check-label-${n}"` : ""}><span class="eye">${icon("eye", 14)}目視</span>${text}</td>
+        <td>${answer}</td>
+      </tr>`;
+    }).join("") : "";
+    const title = `<span class="num">${i + 1}</span><span>${step.title}</span>`;
+    const heading = detail
+      ? `<div class="step-title">${title}</div>`
+      : `<button class="step-title" data-step="${i}" ${busy() ? "disabled" : ""} ${selected ? 'aria-current="step"' : ""}>${title}</button>`;
+    return `<tbody class="step${selected && !detail ? " selected" : ""}">
+      <tr>
+        <th scope="rowgroup" rowspan="${1 + (showChecks ? checks.length : 0)}">
+          ${heading}<p>${step.action}</p>
+        </th>
+        <td class="expected">${step.expected}
+          ${checks.length && !showChecks ? `<span class="eye">${icon("eye", 14)}目視 ${checks.length}件</span>` : ""}
+        </td>
+        <td class="outcome">${resultCell(result, selected, detail, i)}</td>
+      </tr>${visual}
+      ${result?.comment && (detail || selected || expanded) ? `<tr class="comment-row"><td colspan="3">判定コメント　${escapeText(result.comment)}</td></tr>` : ""}
+    </tbody>`;
+  }).join("");
+  return `<table class="procedure" aria-label="テスト手順">
+    <colgroup><col class="action-col"><col><col class="result-col"></colgroup>
+    <thead><tr><th scope="col">操作</th><th scope="col">期待値</th><th scope="col">結果</th></tr></thead>
+    ${rows}
+  </table>`;
 }
 
 function renderSteps(scroll = false) {
   $("#stepCount").textContent = (index + 1) + " / " + scenario.steps.length;
-  $("#toggleAll").textContent = expanded ? "選択のみ表示" : "すべて展開";
+  $("#toggleAll").textContent = expanded ? "目視項目を折りたたむ" : "目視項目をすべて表示";
   $("#toggleAll").setAttribute("aria-pressed", expanded);
-  $("#steps").innerHTML = scenario.steps.map((key, i) => {
-    const step = sample.steps[key];
-    const selected = index === i;
-    const result = run?.results[i];
-    const rejected = result && (!result.automated || result.checks.some(c => c.verdict === "ng"));
-    const unresolved = result?.checks.some(c => !c.verdict || c.verdict === "hold");
-    const status = !result ? "" : rejected ? "ng" : unresolved ? "pending" : "ok";
-    const marker = status === "ok" ? icon("tick", 15) : status === "ng" ? icon("close", 16) : i + 1;
-    const checkList = step.checks?.map((text, n) => {
-      const verdict = result?.checks[n].verdict;
-      const label = verdict ? verdictName[verdict] : "未判定";
-      return `<li>${result ? `<span class="verdict ${verdictColor[verdict] ?? ""}">${label}</span>` : ""}${text}</li>`;
-    }).join("");
-    const visible = selected || expanded;
-    return `<article class="step ${selected ? "selected" : ""} ${status}">
-      <button class="step-title" data-step="${i}" aria-expanded="${visible}" ${busy() ? "disabled" : ""} ${selected ? 'aria-current="step"' : ""}>
-        <span class="num">${marker}</span>
-        <span>${step.title}</span>
-        ${step.checks ? `<span class="eye" title="目視確認 ${step.checks.length}件">${icon("eye", 14)}目視</span>` : ""}
-      </button>
-      ${visible ? `<div class="step-copy">
-        <p>${step.action}</p>
-        <div class="expect"><h3>${icon("check", 15)}期待結果
-          ${result ? (result.automated ? '<span class="verified">自動確認済み</span>' : '<span class="verified mismatch">自動確認失敗</span>') : ""}</h3><p>${step.expected}</p>
-          ${result && phase === "review" ? observationTable(result) : ""}
-        </div>
-        ${checkList && phase !== "waiting" ? `<div class="visual"><h3>${icon("eye", 15)}目視確認</h3><ul>${checkList}</ul></div>` : ""}
-        ${result?.comment ? `<p class="memo">記録　${escapeText(result.comment)}</p>` : ""}
-        ${result?.judged ? `<p class="stamp">判定日時　${dateText(result.judged)}</p>` : ""}
-        ${phase === "review" && !result ? '<p class="stamp">この手順は未実行です。</p>' : ""}
-      </div>` : ""}
-    </article>`;
-  }).join("");
+  const area = $("#steps");
+  area.innerHTML = stepTable();
   if (scroll) {
-    const selected = $(".step.selected");
-    const area = $("#steps");
+    const selected = area.querySelector(".selected");
+    const head = area.querySelector("thead").offsetHeight;
     const top = selected.getBoundingClientRect().top - area.getBoundingClientRect().top;
-    if (top < 0 || top + selected.offsetHeight > area.clientHeight) area.scrollTop += top - 6;
+    if (top < head || top + selected.offsetHeight > area.clientHeight) area.scrollTop += top - head;
   }
 }
 
@@ -203,22 +240,19 @@ function renderContext() {
 function renderGate() {
   const panel = $("#decision");
   if (phase !== "waiting") {
+    $("#steps").onchange = null;
     panel.replaceChildren();
     return;
   }
   const step = stepOf(scenario, index);
   panel.innerHTML = `<form id="gate">
     <h3>${icon("eye")}目視確認 <span id="remaining" aria-live="polite">未判定 ${step.checks.length}件</span></h3>
-    ${step.checks.map((text, n) => `<fieldset><legend>${text}</legend>
-      <div class="choices">${Object.entries(verdictName).map(([key, name]) =>
-        `<label class="${verdictColor[key]}"><input required type="radio" name="check${n}" value="${key}">${name}</label>`).join("")}</div>
-      </fieldset>`).join("")}
     <input id="comment" type="text" placeholder="コメント（任意）" aria-label="判定コメント" maxlength="240">
     <button type="submit" class="primary" disabled>記録して${index === scenario.steps.length - 1 ? "終了" : "次へ"}${icon("arrow", 15)}</button>
   </form>`;
   const form = $("#gate");
-  form.onchange = () => {
-    const remaining = step.checks.length - form.querySelectorAll(":checked").length;
+  $("#steps").onchange = () => {
+    const remaining = step.checks.length - $("#steps").querySelectorAll(":checked").length;
     $("#remaining").textContent = remaining ? "未判定 " + remaining + "件" : "すべて選択済み";
     form.querySelector("button").disabled = remaining > 0;
   };
@@ -464,12 +498,14 @@ function pauseRun() {
   movie.pause();
   phase = "paused";
   renderHeading();
+  renderSteps();
   renderContext();
 }
 
 function resumeRun() {
   phase = "running";
   renderHeading();
+  renderSteps();
   renderContext();
   playMovie();
 }

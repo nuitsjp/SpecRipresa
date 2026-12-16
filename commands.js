@@ -13,11 +13,7 @@ function info() {
     <dl><dt>目的</dt><dd>${scenario.goal}</dd><dt>前提</dt><dd>${scenario.given}</dd>
     <dt>終了時</dt><dd>${scenario.outcome}</dd></dl>
     <h3>テスト手順</h3>
-    <ol>${scenario.steps.map(key => {
-      const step = sample.steps[key];
-      return `<li><b>${step.title}</b><p>${step.action}</p><p><em>期待結果</em>　${step.expected}</p>
-        ${(step.checks ?? []).map(text => `<p><em>目視確認</em>　${text}</p>`).join("")}</li>`;
-    }).join("")}</ol>
+    <div class="sheet-table">${stepTable(true)}</div>
   </div>`, "wide");
 }
 
@@ -25,7 +21,7 @@ function help() {
   openDialog("SpecRipresa の使い方", `<div class="dialog-body guide">
     <p>備品購入申請を題材にした、テスト仕様書の操作モックです。実際の申請や決裁は行いません。</p>
     <h3>${icon("book")}仕様を読む</h3>
-    <p>一覧からシナリオを選び、手順を押すと操作前後の画像や動画が切り替わります。「仕様の詳細」では前提から終了時の状態まで読めます。</p>
+    <p>テスト手順は操作、期待値、結果の順に読みます。行を押すと操作前後の画像や動画が切り替わります。「仕様の詳細」では前提から終了時の状態まで読めます。</p>
     <h3>${icon("people")}テストを実行する</h3>
     <p>伴奏モードは目視確認で止まります。すべての項目を判定し、コメントを必要に応じて残して「記録して次へ」を押します。保留が残ると結果は「要確認」です。</p>
     <p>自動モードは目視確認を省略します。どちらのモードも、WPF サンプルで事前に検証・生成した動画と自動確認結果を再生します。下の再生ボタンだけでは判定や履歴は残りません。</p>
@@ -191,8 +187,22 @@ const commands = {
 };
 
 document.addEventListener("click", event => {
-  const target = event.target.closest("button");
+  const target = event.target.closest("button") ?? event.target.closest("#steps .step")?.querySelector("[data-step]");
   if (!target || target.disabled) return;
+  if (target.dataset.record !== undefined) {
+    const i = Number(target.dataset.record);
+    const record = run.results[i];
+    selectStep(i);
+    openDialog(`手順 ${i + 1}　${record.title}`, `<div class="dialog-body result-detail">
+      <h3>WPF から取得した値</h3>
+      ${observationTable(record)}
+      <p>自動確認　${record.automated ? "合格" : "不合格"}　${dateText(record.completed)}</p>
+      ${record.checks.length ? `<h3>目視確認</h3>${record.checks.map(c => `<p><span class="verdict ${verdictColor[c.verdict] ?? ""}">${verdictName[c.verdict] ?? "未判定"}</span>${escapeText(c.text)}</p>`).join("")}` : ""}
+      ${record.comment ? `<p>コメント　${escapeText(record.comment)}</p>` : ""}
+      ${record.judged ? `<p>判定日時　${dateText(record.judged)}</p>` : ""}
+    </div>`);
+    return;
+  }
   const data = target.dataset;
   if (data.action) {
     event.preventDefault();
@@ -219,7 +229,7 @@ document.addEventListener("click", event => {
     loadScenario(scenarios.find(s => s.id === record.scenario), record);
   } else if (data.step !== undefined) {
     selectStep(Number(data.step));
-    $(`[data-step="${data.step}"]`).focus({preventScroll:true});
+    if (event.detail === 0) $(`[data-step="${data.step}"]`).focus({preventScroll:true});
   } else if (data.view) setView(data.view);
 });
 
