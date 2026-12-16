@@ -1,6 +1,7 @@
 const sample = globalThis.specification;
 const scenarios = sample.scenarios;
 const stepOf = (scenario, index) => sample.steps[scenario.steps[index]];
+const checksFor = (step, mode) => mode === "guided" ? step.checks ?? [] : [];
 const countChecks = scenario => scenario.steps.reduce((sum, key) => sum + (sample.steps[key].checks?.length ?? 0), 0);
 const initialLayout = () => ({
   levels: [...sample.levels],
@@ -53,17 +54,17 @@ function completeStep(run, scenario, index) {
     movie: "media/" + scenario.id + ".webm",
     observed, automated: Object.entries(expected).every(([k, value]) => observed.after[k] === value),
     completed: Date.now(),
-    checks: (step.checks ?? []).map(text => ({ text, verdict: null }))
+    checks: checksFor(step, run.mode).map(text => ({ text, verdict: null }))
   });
 }
 
-const modeLabel = { guided: "伴奏モード", auto: "自動モード" };
+const modeLabel = { guided: "伴走モード", auto: "自動モード" };
 const verdictName = { ok: "合格", ng: "不合格", hold: "保留" };
 const verdictColor = { ok: "green", ng: "red", hold: "amber" };
 const statusText = { ok: "合格", ng: "不合格", pending: "要確認", stopped: "中断" };
 
 function summary(run) {
-  const checks = run.results.flatMap(r => r.checks);
+  const checks = run.results.flatMap(r => checksFor(r, run.mode));
   const rejected = checks.filter(c => c.verdict === "ng").length;
   const held = checks.filter(c => c.verdict === "hold").length;
   const skipped = checks.filter(c => !c.verdict).length;
@@ -74,9 +75,9 @@ function summary(run) {
 }
 
 function reviewIndex(record) {
-  const problem = record.results.findIndex(r => !r.automated || r.checks.some(c => c.verdict === "ng"));
+  const problem = record.results.findIndex(r => !r.automated || checksFor(r, record.mode).some(c => c.verdict === "ng"));
   if (problem >= 0) return problem;
-  const pending = record.results.findIndex(r => r.checks.some(c => c.verdict !== "ok"));
+  const pending = record.results.findIndex(r => checksFor(r, record.mode).some(c => c.verdict !== "ok"));
   if (pending >= 0) return pending;
   return Math.max(0, record.results.length - 1);
 }

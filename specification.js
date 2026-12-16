@@ -9,8 +9,11 @@
   const named = { ...blank, item };
   const priced = { ...named, amount };
   const filled = { ...priced, purpose };
-  const applicationSteps = ["enterItem", "enterAmount", "enterPurpose"];
-  const applicationGroup = { name: "申請内容を入力する", first: 1, last: applicationSteps.length };
+  const applicationSteps = ["enterItem", "enterAmount", "enterPurpose", "submit"];
+  const applicationGroups = [
+    { name: "申請内容を入力する", first: 1, last: 3 },
+    { name: "申請を提出する", first: 4, last: 4 }
+  ];
   const submitted = { ...filled, status: "承認待ち" };
   const reviewing = { ...submitted, role: "承認者" };
   const approved = { ...reviewing, status: "承認済み" };
@@ -41,8 +44,8 @@
         goal: "申請者が備品の購入を申請し、承認者が決裁した結果を申請者が確認できること。",
         given: "青木 遥が新規申請を開いている。見積書の金額は38,500円。",
         outcome: "申請番号 REQ-001 は承認済みになり、申請者は内容を変更できない。",
-        stepGroups: [applicationGroup],
-        steps: [...applicationSteps, "submit", "inspect", "approve", "confirm"]
+        stepGroups: applicationGroups,
+        steps: [...applicationSteps, "inspect", "approve", "confirm"]
       },
       {
         id: "B-02", path: ["備品購入"], title: "差し戻し後の再申請",
@@ -55,8 +58,8 @@
         id: "F-01", path: ["備品購入", "購入申請"], title: "新規申請を提出する",
         goal: "必須項目が揃った申請に番号が付き、承認待ちになること。",
         given: "青木 遥が新規申請を開いている。", outcome: "申請番号 REQ-001 が発行される。",
-        stepGroups: [applicationGroup],
-        steps: [...applicationSteps, "submit"]
+        stepGroups: applicationGroups,
+        steps: applicationSteps
       },
       {
         id: "F-02", path: ["備品購入", "購入申請"], title: "品名の未入力を検出する",
@@ -126,8 +129,8 @@
         script: [["Purpose", purpose]]
       },
       submit: {
-        title: "申請を提出する", from: "filled", to: "submitted",
-        action: "申請者の青木 遥が「申請する」を押す。",
+        title: "「申請する」を押す", from: "filled", to: "submitted",
+        action: "申請者　青木 遥",
         expected: "申請番号 REQ-001 が発行され、状態が「承認待ち」に変わる。",
         checks: ["申請番号と「承認待ち」の表示をひと目で区別できる。"],
         script: [["Submit"]]
