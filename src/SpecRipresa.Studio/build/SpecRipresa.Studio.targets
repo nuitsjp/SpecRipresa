@@ -1,5 +1,5 @@
 <Project>
-  <!-- Studio で変えた実行設定の保存先（テストプロジェクトの specripresa.settings.json）を実行ファイルに埋め込む。 -->
+  <!-- Studio で変えた分類、グループ、実行設定の保存先（テストプロジェクトの specripresa.settings.json）を実行ファイルに埋め込む。 -->
   <ItemGroup>
     <AssemblyMetadata Include="SpecRipresa.Settings" Value="$(MSBuildProjectDirectory)\specripresa.settings.json" />
   </ItemGroup>
