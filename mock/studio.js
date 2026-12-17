@@ -10,9 +10,9 @@ const dateText = timestamp => new Date(timestamp).toLocaleString("ja-JP", {
   year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
 });
 const stateKey = "SpecRipresa.classification";
-const groupKey = "SpecRipresa.stepGroups.v2";
-const historyKey = "SpecRipresa.runs.v6";
-const settingsKey = "SpecRipresa.execution.v3";
+const groupKey = "SpecRipresa.stepGroups.v3";
+const historyKey = "SpecRipresa.runs.v7";
+const settingsKey = "SpecRipresa.execution.v4";
 const savedSettings = JSON.parse(localStorage.getItem(settingsKey)) ?? {};
 const savedGroups = JSON.parse(localStorage.getItem(groupKey)) ?? {};
 const stepGroupsFor = scenario => savedGroups[scenario.id] ?? scenario.stepGroups ?? [];
@@ -131,12 +131,16 @@ function verdictSummary(info, target) {
     [info.rejected, "不合格", "red"], [info.skipped, "未判定", "amber"]
   ].filter(([number]) => number).map(([number, text, style]) =>
     `<span class="breakdown ${style}">${text} ${number}件</span>`).join("");
-  return `<b>${info.confirmed} / ${target.steps.length}</b>${breakdown}`;
+  return `<b>${info.confirmed} / ${target.steps.length + (target.verification ? 1 : 0)}</b>${breakdown}`;
 }
 
 function observationTable(record) {
   const { after, number, editable, canReview } = record.observed;
-  const fields = [
+  const fields = after.page === "メニュー" ? [
+    ["画面", after.page], ["操作する人", after.role], ["氏名", after.role === "承認者" ? "森 健太" : "青木 遥"],
+    ["メニュー項目", after.role === "承認者" ? "承認待ち一覧、決裁履歴" :
+      after.image === "draftMenu" ? "自分の申請、下書きの続き" : "自分の申請、新規申請"]
+  ] : [
     ["操作する人", after.role], ["申請状態", after.status], ["申請番号", number.replace("申請番号　", "") || "未発行"],
     ["品名", after.item || "空欄"], ["金額", after.amount ? Number(after.amount).toLocaleString("ja-JP") + "円" : "空欄"],
     ["購入理由", after.purpose], ["差し戻し理由", after.comment], ["エラー", after.error],
@@ -159,7 +163,7 @@ function resultCell(result, selected, detail, i) {
   const { after } = result.observed;
   const amount = after.amount && Number(after.amount).toLocaleString("ja-JP") + "円";
   const field = stepOf(scenario, i).field;
-  const actual = field ? after[field] : after.error || [after.status, amount].filter(Boolean).join("　");
+  const actual = after.page === "メニュー" ? after.role + "メニュー" : field ? after[field] : after.page || after.error || [after.status, amount].filter(Boolean).join("　");
   const showValues = phase === "review" && !detail;
   return `<span class="state ${status}">${icon(symbol, 14)}${label}</span>
     <p class="actual">${escapeText(actual)}</p>
@@ -257,16 +261,17 @@ function renderGate() {
     panel.replaceChildren();
     return;
   }
+  const title = view === "database" ? "DB照合結果の確認" : `手順 ${index + 1} の確認`;
   panel.innerHTML = `<div id="gate">
-    <h3>${icon("eye")}手順 ${index + 1} の確認 <span>合格・不合格を選ぶと次に進みます</span></h3>
+    <h3>${icon("eye")}${title} <span>${run.failure ? "差分があるため判定後に不合格で終了します" : "合格・不合格を選ぶと次に進みます"}</span></h3>
     <input id="comment" type="text" placeholder="コメント（任意・判定前に入力）" aria-label="判定コメント" maxlength="240">
   </div>`;
-  $("#announce").textContent = "手順" + (index + 1) + "の目視確認をお願いします。";
+  $("#announce").textContent = title + "をお願いします。";
 }
 
 function judge(verdict) {
   if (phase !== "waiting") return;
-  const record = run.results[index];
+  const record = view === "database" ? run.database : run.results[index];
   record.checks[0].verdict = verdict;
   record.comment = $("#comment").value.trim();
   record.judged = Date.now();
@@ -295,17 +300,20 @@ function renderPlayer() {
   const openItem = $("#openItem");
   const nextIndex = view === "before" ? index : index + 1;
   const next = stepOf(scenario, nextIndex);
-  openItem.hidden = moving || phase !== "read" || !next || !sample.views[next.from].page;
+  const from = next && sample.views[next.from];
+  const to = next && sample.views[next.to];
+  openItem.hidden = moving || phase !== "read" || !(from?.page || to?.image);
   if (!openItem.hidden) {
-    openItem.classList.toggle("new-request", next.from === "home");
-    openItem.title = openItem.ariaLabel = next.from === "home" ? "新規申請を開く" : "REQ-001 の詳細を開く";
+    openItem.className = to.image ? (from.image ? "switch-role" : "back-menu") :
+      from.image ? (from.image === "draftMenu" ? "menu-draft" : "menu-list") : next.from === "home" ? "new-request" : "";
+    openItem.title = openItem.ariaLabel = next.title;
     openItem.onclick = () => {
       view = "after";
       selectStep(nextIndex);
     };
   }
   if (!moving) {
-    still.src = "media/" + (view === "before" ? step.from : step.to) + ".png";
+    still.src = stillPath(view === "before" ? step.from : step.to) + "?v=menu1";
     still.alt = step.title + (view === "before" ? "の操作前" : "の操作後");
   }
   for (const tab of $$("[data-view]")) {
@@ -485,7 +493,7 @@ function loadScenario(next, record = null) {
   view = !record && sample.views[stepOf(next, 0).from].page ? "before" : "after";
   databaseExample = record?.settings.example ?? "match";
   rowFilter = "";
-  const path = "media/" + scenario.id + ".webm?v=fast1";
+  const path = "media/" + scenario.id + ".webm?v=menu1";
   $("#download").href = path;
   loadVideo(path);
   $("#download").download = scenario.id + ".webm";
@@ -518,6 +526,10 @@ function startRun() {
 
 function advanceRun() {
   if (!prepareNextStep(run, scenario)) return finishRun(false);
+  if (run.database?.checks?.[0].verdict === null) {
+    phase = "waiting";
+    return openDatabase();
+  }
   index++;
   phase = "running";
   view = "movie";
@@ -544,7 +556,7 @@ function resumeRun() {
 }
 
 function showResult() {
-  if (run?.database && (run.database.differences.length || summary(run).status === "ok")) openDatabase();
+  if (run?.database && (run.database.differences.length || (run.database.checks && run.database.checks[0].verdict !== "ok"))) openDatabase();
   else refresh(true);
 }
 

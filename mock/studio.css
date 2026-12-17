@@ -200,6 +200,10 @@ kbd { background:white; border:1px solid #dce2eb; border-radius:4px; font:12px/1
 #frame img,#frame video { width:100%; height:100%; display:block; }
 #openItem { position:absolute; top:61.7%; left:4%; width:92%; height:11.4%; border-radius:4px; }
 #openItem.new-request { top:18.7%; left:79.4%; width:16.7%; height:9%; }
+#openItem.menu-list { top:29.5%; height:18.5%; }
+#openItem.menu-draft { top:50.7%; height:18.5%; }
+#openItem.back-menu { top:3.3%; left:87.5%; width:8.6%; height:7%; }
+#openItem.switch-role { top:3.3%; left:82%; width:14%; height:7%; }
 #openItem:hover,#openItem:focus-visible { background:#00816b12; box-shadow:inset 0 0 0 2px #00816b; }
 #transport { flex:none; border-top:1px solid var(--line); padding:14px 19px 11px; }
 #timeline { height:18px; display:flex; align-items:center; position:relative; }
