@@ -64,8 +64,8 @@ function completeStep(run, scenario, index) {
 }
 
 const modeLabel = { guided: "伴走モード", auto: "自動モード" };
-const verdictName = { ok: "合格", ng: "不合格", hold: "保留" };
-const verdictColor = { ok: "green", ng: "red", hold: "amber" };
+const verdictName = { ok: "合格", ng: "不合格" };
+const verdictColor = { ok: "green", ng: "red" };
 const statusText = { ok: "合格", ng: "不合格", pending: "要確認", stopped: "中断" };
 
 function summary(run) {
@@ -73,12 +73,11 @@ function summary(run) {
   const databaseCount = Object.values(run.settings?.updates ?? {}).filter(u => u.enabled).length;
   const checks = [...run.results, ...database].flatMap(r => checksFor(r, run.mode));
   const rejected = checks.filter(c => c.verdict === "ng").length;
-  const held = checks.filter(c => c.verdict === "hold").length;
   const skipped = checks.filter(c => !c.verdict).length;
-  const unresolved = held + skipped;
+  const unresolved = skipped;
   const failed = run.failure || rejected > 0 || run.results.some(r => !r.automated);
   const status = run.stopped ? "stopped" : failed ? "ng" : unresolved ? "pending" : "ok";
-  return { status, databaseCount, rejected, held, skipped, unresolved, confirmed: checks.length - unresolved, auto: run.results.filter(r => r.automated).length };
+  return { status, databaseCount, rejected, skipped, unresolved, confirmed: checks.length - unresolved, auto: run.results.filter(r => r.automated).length };
 }
 
 function reviewIndex(record) {

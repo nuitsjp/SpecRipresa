@@ -112,7 +112,7 @@ function partStatus(part) {
   if (events.some(e => e.status === "ng")) return "ng";
   if (part.kind === "db" && events[0]?.checks) {
     const verdict = events[0].checks[0].verdict;
-    return verdict === "hold" || !verdict ? "pending" : verdict;
+    return !verdict ? "pending" : verdict;
   }
   if (part.first) {
     const results = run.results.slice(part.first - 1, part.last);
