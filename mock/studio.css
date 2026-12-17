@@ -231,22 +231,20 @@ kbd { background:white; border:1px solid #dce2eb; border-radius:4px; font:12px/1
 #decision:not(:empty) { flex:none; max-height:66%; overflow:auto; box-shadow:0 -3px 12px #1a376009; border-top:1px solid #e2e7f1; }
 #workspace[data-phase=waiting] #steps .action-col { width:32%; }
 #workspace[data-phase=waiting] #steps .result-col { width:clamp(202px,32%,256px); }
-#gate { display:grid; grid-template-columns:1fr auto; align-items:center; padding:14px 18px 18px; gap:11px; }
+#gate { display:grid; grid-template-columns:1fr; align-items:center; padding:14px 18px 18px; gap:11px; }
 #gate h3 { grid-column:1 / -1; color:#855304; font-size:14px; gap:8px; }
 #gate h3 span { font-size:12px; font-weight:500; }
 .db-waiting td,.db-waiting th { box-shadow:inset 0 2px #4262de; }
-.choices { margin-top:6px; display:grid; grid-template-columns:repeat(3,1fr); gap:4px; }
-.choices label { cursor:pointer; display:flex; justify-content:center; gap:4px; background:white; border:1px solid #ced8ea; color:var(--body); border-radius:6px; align-items:center; height:34px; font-size:12.5px; font-weight:550; white-space:nowrap; }
-.choices label:hover { border-color:var(--accent); }
-.choices input { margin:0; accent-color:var(--accent); }
+.choices { margin-top:6px; display:grid; grid-template-columns:repeat(2,1fr); gap:4px; }
+.choices button { cursor:pointer; display:flex; justify-content:center; gap:4px; background:white; border:1px solid #ced8ea; color:var(--body); border-radius:6px; align-items:center; height:34px; font-size:12.5px; font-weight:550; white-space:nowrap; }
+.choices button[class] { color:var(--accent); border-color:var(--accent); background:var(--tint); }
 .green { --accent:#097761; --tint:#e5f7ef; }
 .red { --accent:#b7293c; --tint:#ffeff1; }
 .amber { --accent:#895a13; --tint:#fff5dd; }
-.choices label:has(:checked) { background:var(--tint); border-color:var(--accent); color:var(--accent); }
+.choices button[class]:hover { background:var(--accent); color:white; }
 #comment,#configForm input,#groupForm :is(input,select) {
   border:1px solid #d3dce8; border-radius:6px; padding:7px 10px; width:100%; font-size:13px; font-weight:450;
 }
-#gate .primary { width:100%; }
 .run-banner { display:flex; align-items:center; gap:20px; margin-top:14px; font-size:12.5px; color:#475875; flex-wrap:wrap; }
 .run-banner b { font:600 13px/1.2 "Segoe UI",sans-serif; }
 .breakdown { margin-left:9px; font-size:12px; color:var(--accent); white-space:nowrap; font-weight:600; }
@@ -363,7 +361,6 @@ dialog.group-editor { width:min(850px,94vw); }
   #transport { padding:7px 15px 8px; }
   .controlbar { margin-top:1px; }
   #gate { gap:9px; padding:11px 16px 14px; }
-  #gate button { height:36px; }
   #comment { padding-block:5px; }
   .side-heading { padding-block:10px 7px; }
   .search { margin-bottom:8px; }
@@ -467,7 +464,7 @@ dialog.group-editor { width:min(850px,94vw); }
   .procedure .eye { font-size:11px; padding:2px 4px; }
   .procedure .outcome p { font-size:11.5px; }
   .choices { grid-template-columns:1fr; }
-  .choices label { font-size:12px; height:30px; }
+  .choices button { font-size:12px; height:30px; }
   #gate { grid-template-columns:1fr; }
   .spec-sheet .sheet-table { margin-inline:-8px; }
 }

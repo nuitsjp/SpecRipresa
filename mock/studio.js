@@ -124,7 +124,7 @@ function runBanner() {
 
 function verdictSummary(info, target) {
   const breakdown = [
-    [info.rejected, "不合格", "red"], [info.held, "保留", "amber"], [info.skipped, "未判定", "amber"]
+    [info.rejected, "不合格", "red"], [info.skipped, "未判定", "amber"]
   ].filter(([number]) => number).map(([number, text, style]) =>
     `<span class="breakdown ${style}">${text} ${number}件</span>`).join("");
   return `<b>${info.confirmed} / ${countChecks(target, info)}</b>${breakdown}`;
@@ -148,9 +148,9 @@ function resultCell(result, selected, detail, i) {
     const label = active ? (phase === "paused" ? "一時停止" : "実行中") : "未実行";
     return `<span class="state ${active ? "active" : ""}">${icon(active ? "play" : "time", 14)}${label}</span>`;
   }
-  const { status, held, skipped } = summary({ mode, results: [result] });
+  const { status, skipped } = summary({ mode, results: [result] });
   const waiting = selected && phase === "waiting" && status === "pending";
-  const label = waiting ? "目視待ち" : status === "pending" && held ? "保留" : statusText[status];
+  const label = waiting ? "目視待ち" : statusText[status];
   const symbol = { ok: "check", ng: "close", pending: "eye" }[status];
   const { after } = result.observed;
   const amount = after.amount && Number(after.amount).toLocaleString("ja-JP") + "円";
@@ -165,9 +165,9 @@ function resultCell(result, selected, detail, i) {
 }
 
 function checkChoices(n) {
-  return `<div class="choices" role="radiogroup" aria-labelledby="check-label-${n}">
+  return `<div class="choices" role="group" aria-labelledby="check-label-${n}">
     ${Object.entries(verdictName).map(([key, name]) =>
-      `<label class="${verdictColor[key]}"><input form="gate" required type="radio" name="check${n}" value="${key}">${name}</label>`).join("")}
+      `<button type="button" class="${verdictColor[key]}" data-verdict="${key}">${name}</button>`).join("")}
   </div>`;
 }
 
@@ -250,34 +250,25 @@ function renderContext() {
 function renderGate() {
   const panel = $("#decision");
   if (phase !== "waiting") {
-    $("#steps").onchange = null;
     panel.replaceChildren();
     return;
   }
-  const record = run.pendingDb ?? run.results[index];
-  panel.innerHTML = `<form id="gate">
-    <h3>${icon("eye")}${run.pendingDb ? "DB更新" : "手順 " + (index + 1)}の確認 <span id="remaining" aria-live="polite">未判定</span></h3>
-    <input id="comment" type="text" placeholder="コメント（任意）" aria-label="判定コメント" maxlength="240">
-    <button type="submit" class="primary" disabled>記録して${index === scenario.steps.length - 1 ? "終了" : "次へ"}${icon("arrow", 15)}</button>
-  </form>`;
-  const form = $("#gate");
-  $("#steps").onchange = () => {
-    const remaining = 1 - $("#steps").querySelectorAll(":checked").length;
-    $("#remaining").textContent = remaining ? "未判定" : "判定済み";
-    form.querySelector("button").disabled = remaining > 0;
-  };
-  form.onsubmit = event => {
-    event.preventDefault();
-    if (phase !== "waiting") return;
-    const data = new FormData(form);
-    record.checks[0].verdict = data.get("check0");
-    delete run.pendingDb;
-    record.comment = $("#comment").value.trim();
-    record.judged = Date.now();
-    movie.pause();
-    advanceRun();
-  };
+  panel.innerHTML = `<div id="gate">
+    <h3>${icon("eye")}${run.pendingDb ? "DB更新" : "手順 " + (index + 1)}の確認 <span>合格・不合格を選ぶと次に進みます</span></h3>
+    <input id="comment" type="text" placeholder="コメント（任意・判定前に入力）" aria-label="判定コメント" maxlength="240">
+  </div>`;
   $("#announce").textContent = run.pendingDb ? "DB更新を確認してください。" : "手順" + (index + 1) + "の目視確認をお願いします。";
+}
+
+function judge(verdict) {
+  if (phase !== "waiting") return;
+  const record = run.pendingDb ?? run.results[index];
+  record.checks[0].verdict = verdict;
+  record.comment = $("#comment").value.trim();
+  record.judged = Date.now();
+  delete run.pendingDb;
+  movie.pause();
+  advanceRun();
 }
 
 function refresh(scroll = false) {
