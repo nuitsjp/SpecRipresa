@@ -165,7 +165,10 @@ public sealed class WindowRecorder : IEvidenceRecorder
             {
                 var name = new System.Text.StringBuilder(256);
                 GetClassName(handle, name, name.Capacity);
-                throw new InvalidOperationException($"ウィンドウ（クラス {name}、cloaked {Cloaked(handle)}）を録画できません。", e);
+                var title = new System.Text.StringBuilder(256);
+                GetWindowText(handle, title, title.Capacity);
+                throw new InvalidOperationException(
+                    $"ウィンドウ（クラス {name}、タイトル「{title}」、範囲 {Bounds(handle)}、スタイル 0x{GetWindowLong(handle, -16):X8}、拡張スタイル 0x{GetWindowLong(handle, -20):X8}）を録画できません。", e);
             }
             catch (ArgumentException) { Thread.Sleep(50); }
         }
@@ -386,6 +389,12 @@ public sealed class WindowRecorder : IEvidenceRecorder
 
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(IntPtr window, System.Text.StringBuilder text, int capacity);
+
+    [DllImport("user32.dll")]
+    private static extern int GetWindowLong(IntPtr window, int index);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int capacity);
