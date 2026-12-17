@@ -1,6 +1,7 @@
 const sample = globalThis.specification;
 const scenarios = sample.scenarios;
 const stepOf = (scenario, index) => sample.steps[scenario.steps[index]];
+const stillPath = key => "media/" + (sample.views[key].image ?? key) + ".png";
 const checksFor = (step, mode) => mode === "guided" ? step.checks ?? [] : [];
 const initialLayout = () => ({
   levels: [...sample.levels],
@@ -54,9 +55,10 @@ function completeStep(run, scenario, index) {
     part: part.id, owner: part.owner,
     number: index + 1, title: step.title, action: step.action, expected: step.expected,
     startSeconds: index * sample.secondsPerStep, endSeconds: (index + 1) * sample.secondsPerStep,
-    before: "media/" + step.from + ".png", after: "media/" + step.to + ".png",
+    before: stillPath(step.from), after: stillPath(step.to),
     movie: "media/" + scenario.id + ".webm",
-    observed, automated: Object.entries(expected).every(([k, value]) => observed.after[k] === value),
+    observed, automated: Object.entries(expected).every(([k, value]) => observed.after[k] === value)
+      && (!scenarioById(part.owner).compareRequest || !observed.editable),
     completed: Date.now(),
     checks: checksFor(step, run.mode).map(text => ({ text, verdict: null }))
   });
@@ -69,6 +71,7 @@ const statusText = { ok: "合格", ng: "不合格", pending: "要確認", stoppe
 
 function summary(run) {
   const checks = run.results.flatMap(r => checksFor(r, run.mode));
+  if (run.database) checks.push(...checksFor(run.database, run.mode));
   const rejected = checks.filter(c => c.verdict === "ng").length;
   const skipped = checks.filter(c => !c.verdict).length;
   const unresolved = skipped;

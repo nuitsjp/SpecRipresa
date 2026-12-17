@@ -16,17 +16,24 @@ function verificationRow(after, detail) {
   const title = scenario.verification.action + "後のDB照合";
   const selected = !detail && view === "database";
   const disabled = busy() || (run && !comparison);
-  const state = comparison ? (count ? partBadge("ng") : '<span class="procedure-status ok">合格</span>') : partBadge("idle");
+  const check = comparison?.checks?.[0];
+  const asking = !detail && selected && phase === "waiting";
+  const state = !comparison ? partBadge("idle") : asking ? '<span class="state pending">目視待ち</span>' :
+    count || check?.verdict === "ng" ? partBadge("ng") : check && !check.verdict ? partBadge("stopped") :
+    '<span class="procedure-status ok">合格</span>';
   return `<tbody class="verification-row${selected ? " selected" : ""}"><tr>
     <th scope="row" class="step-number">${icon("database", 17)}<span class="sr-only">DB</span></th>
     <th scope="row" class="operation">
       ${detail ? title : `<button class="step-title" data-action="database" ${disabled ? "disabled" : ""} ${selected ? 'aria-current="step"' : ""}>${title}${icon("right", 14)}</button>`}
       <p>購入申請・処理履歴・<wbr>通知履歴</p>
     </th>
-    <td>申請番号に紐づく3テーブルの行と各列の値が一致する。</td>
+    <td ${asking ? 'id="check-label-db"' : ""}>${databaseExpectation}</td>
     <td>${state}${comparison ? `<p>${count ? "差分 " + count + "件" : "全件一致"}</p>` : ""}
+    ${asking ? checkChoices("db") : check ? `<p>目視　${verdictName[check.verdict] ?? "未判定"}</p>` : ""}
     ${!detail && !disabled ? `<button class="values-link" data-action="database">${run ? "照合結果" : databaseExample === "diff" ? "差分例" : "比較例を見る"}${icon("right", 12)}</button>` : ""}</td>
-  </tr></tbody>`;
+  </tr>
+  ${comparison?.comment && (detail || selected) ? `<tr class="comment-row"><td colspan="4">判定コメント　${escapeText(comparison.comment)}</td></tr>` : ""}
+  </tbody>`;
 }
 
 function rememberPreview() {
@@ -36,7 +43,7 @@ function rememberPreview() {
 }
 
 function openDatabase() {
-  if (busy() || (run && !run.database)) return;
+  if ((busy() && run.database?.checks?.[0].verdict !== null) || (run && !run.database)) return;
   movie.pause();
   if (!run) rememberPreview();
   index = verificationPart().after - 1;
@@ -140,7 +147,7 @@ function renderDatabase() {
   panel.innerHTML = `<div class="panel-heading">
     <h2>${icon("database", 18)}${run ? "DB照合結果" : "DB照合プレビュー"}</h2>
     <div class="spacer"></div>
-    ${button("screen", "画面に戻る", "monitor", "quiet")}
+    ${busy() ? '<span class="state pending">目視待ち</span>' : button("screen", "画面に戻る", "monitor", "quiet")}
     ${iconButton("expand", "expand", enlarged ? "元の大きさに戻す" : "画面を拡大")}
   </div>
   <div class="db-summary">

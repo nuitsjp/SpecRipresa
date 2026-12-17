@@ -111,10 +111,15 @@ function openFlow(selected) {
 function partStatus(part) {
   if (!run) return "";
   const events = run.procedures.filter(e => e.part === part.id);
+  if (part.kind === "verify" && run.database?.checks) {
+    const verdict = run.database.checks[0].verdict;
+    if (!verdict) return run.stopped ? "stopped" : "pending";
+    if (verdict === "ng") return "ng";
+  }
   if (events.some(e => e.status === "ng")) return "ng";
   if (part.first) {
     const results = run.results.slice(part.first - 1, part.last);
-    if (busy() && part.first <= index + 1 && index + 1 <= part.last) return "active";
+    if (busy() && view !== "database" && part.first <= index + 1 && index + 1 <= part.last) return "active";
     if (run.stopped && events.length && !events.some(e => e.kind === "post")) return "stopped";
     if (results.length !== part.last - part.first + 1) return "idle";
     return summary({ mode: run.mode, results }).status;
@@ -160,6 +165,13 @@ function flowFacts(entries) {
 
 function procedureLog(part) {
   const events = run.procedures.filter(e => e.part === part.id);
+  if (part.kind === "verify" && run.database?.checks) {
+    const db = run.database;
+    return flowFacts([["自動照合", db.differences.length ? "差分 " + db.differences.length + "件" : "全件一致"],
+      ["目視判定", verdictName[db.checks[0].verdict] ?? "未判定"],
+      ...(db.judged ? [["判定日時", dateText(db.judged)]] : []),
+      ...(db.comment ? [["コメント", db.comment]] : [])]);
+  }
   if (part.kind === "ui") {
     const result = run.results[part.first - 1];
     if (result) return flowFacts([["実行日時", dateText(result.completed)], ["取得した状態", screenLabel(result.observed.after)]]);

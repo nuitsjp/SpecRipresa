@@ -1,4 +1,5 @@
 // 各実行に専用のメモリ上の申請と見積書を用意する。外部の DB には接続しない。
+const databaseExpectation = "申請番号に紐づく3テーブルの行と各列の値が一致する。";
 const procedureNames = {
   setup: "事前処理", pre: "前提条件", call: "シナリオ", db: "見積金額の登録", verify: "DB照合",
   ui: "画面操作", post: "事後条件", cleanup: "事後処理"
@@ -80,7 +81,6 @@ function checkCondition(run, scenario, part, kind) {
   const inquiry = scenarioById(part.owner).compareRequest;
   if (inquiry && input.amount !== screen.amount) issues.push(`決裁金額の期待値は${yen(input.amount)}、実際は${yen(screen.amount)}です。`);
   if (inquiry && part.source && run.outputs[part.source]?.amount !== screen.amount) issues.push("承認時と照会時の金額が一致しません。");
-  if (inquiry && kind === "post" && run.results.at(-1).observed.editable) issues.push("申請内容を編集できます。");
   if (!inquiry && input?.amount && input.amount !== quote) issues.push(`見積金額の期待値は${yen(input.amount)}、実際は${yen(quote)}です。`);
   if (!Object.entries(expected).every(([key, value]) => screen[key] === value)) {
     issues.push(`申請の期待値は「${screenLabel(expected)}」、実際は「${screenLabel(screen)}」です。`);
@@ -94,6 +94,7 @@ function checkCondition(run, scenario, part, kind) {
 
 // 画面操作の間にある処理を順に消化する。前提・事後条件の不一致では後続の操作に進まない。
 function prepareNextStep(run, scenario) {
+  if (run.failure) return false;
   while (run.cursor < scenario.program.length) {
     const op = scenario.program[run.cursor++];
     const part = scenario.parts[op.part];
@@ -106,6 +107,10 @@ function prepareNextStep(run, scenario) {
         run.database = comparison;
         recordProcedure(run, part, "verify", comparison.differences.length ? "ng" : "ok",
           comparison.number + "　" + comparison.tables.length + "テーブルを照合し、差分は" + comparison.differences.length + "件でした。");
+        if (run.mode === "guided") {
+          comparison.checks = [{ text: databaseExpectation, verdict: null }];
+          return true;
+        }
         break;
       }
       case "pre":
