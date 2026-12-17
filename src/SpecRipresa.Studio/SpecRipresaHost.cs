@@ -7,12 +7,13 @@ namespace SpecRipresa;
 /// テストプロジェクトの Main から呼ぶ。実行ファイルと同じアセンブリのシナリオを読み込む。
 ///   引数なし            : Studio を起動してブラウザーを開く（--port で待ち受けるポート、--no-browser で起動のみ）
 ///   run &lt;ID&gt; [--mode auto] : 無人実行する。終了コードは 0（合格）、1（不合格）、2（中断・実行エラー）
-/// どちらも specripresa.settings.json の実行設定を使う。
+/// どちらも specripresa.settings.json の分類、グループ、実行設定を使う。
 /// 実行記録はカレントフォルダーの runs に保存する。
 /// </summary>
 public static class SpecRipresaHost
 {
-    public static int Run<TSystem>(string[] args, ISystemFactory<TSystem> factory)
+    /// <param name="levels">分類名。階層の順に並べる。各シナリオの Path はこの数以下にする。Studio で変えられる。</param>
+    public static int Run<TSystem>(string[] args, ISystemFactory<TSystem> factory, string[] levels)
     {
         var assembly = Assembly.GetEntryAssembly()!;
         var plans = assembly.GetTypes()
@@ -20,7 +21,8 @@ public static class SpecRipresaHost
             .Select(t => ((IScenario<TSystem>)Activator.CreateInstance(t)!).Describe())
             .OrderBy(p => p.Id, StringComparer.Ordinal)
             .ToList();
-        var settings = new RunSettings(assembly);
+        var settings = new RunSettings(assembly, levels);
+        foreach (var plan in plans) settings.DefaultPathOf(plan);
         string runs = Path.GetFullPath("runs");
         string title = assembly.GetCustomAttribute<AssemblyProductAttribute>()?.Product ?? assembly.GetName().Name!;
 
@@ -38,7 +40,7 @@ public static class SpecRipresaHost
                 Console.Error.WriteLine($"シナリオ {id} が見つかりません。");
                 return 2;
             }
-            var plan = found.With(settings.Calls.GetValueOrDefault(id));
+            var plan = settings.Apply(found);
             var record = Runner.Create(plan, mode, runs);
             Runner.Run(record, plan, factory, Path.Combine(runs, record.Id!), null, CancellationToken.None);
             Report(record);

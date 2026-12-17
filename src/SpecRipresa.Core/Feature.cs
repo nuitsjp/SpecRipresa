@@ -167,6 +167,28 @@ public sealed record ScenarioPlan<TSystem>(
             throw new InvalidOperationException($"{Id} の実行設定は呼び出し {settings.Count} 件分ですが、定義は {Calls.Count} 件です。");
         return this with { Calls = [.. Calls.Select((c, i) => c with { Settings = settings[i] })] };
     }
+
+    /// <summary>
+    /// Studio で変えた分類とグループを反映した定義。paths と groups はシナリオ ID から設定を返し、null なら C# の定義どおり。
+    /// 業務のグループは、業務で設定するまで呼び出し先の機能のグループを使う。業務のグループは手順の通し番号の順に並べる。
+    /// </summary>
+    public ScenarioPlan<TSystem> WithLayout(Func<string, string[]?> paths, Func<string, string?[]?> groups)
+    {
+        var calls = Calls.Select(c => c with { Feature = c.Feature.WithLayout(paths(c.Feature.Id), groups(c.Feature.Id)) }).ToList();
+        if (Given != null && groups(Id) is { } own)
+        {
+            int total = calls.Sum(c => c.Feature.Steps.Count);
+            if (own.Length != total) throw new InvalidOperationException($"{Id} のグループは手順 {own.Length} 件分ですが、定義は {total} 件です。");
+            int offset = 0;
+            for (int i = 0; i < calls.Count; i++)
+            {
+                int count = calls[i].Feature.Steps.Count;
+                calls[i] = calls[i] with { Feature = calls[i].Feature.WithLayout(null, own[offset..(offset + count)]) };
+                offset += count;
+            }
+        }
+        return this with { Path = paths(Id) ?? Path, Calls = calls };
+    }
 }
 
 /// <summary>機能の呼び出し。単独実行は呼び出し1件の業務として扱う。</summary>
@@ -187,7 +209,25 @@ public sealed record FeaturePlan<TSystem>(
     Check<TSystem> Then,
     Func<TSystem, object?> Output,
     IReadOnlyList<Preparation<TSystem>> Cleanups,
-    Action<object?> Bind);
+    Action<object?> Bind)
+{
+    /// <summary>分類と手順のグループを置き換えた定義。null の項目は変えない。空欄のグループはグループなしにする。</summary>
+    public FeaturePlan<TSystem> WithLayout(string[]? path, string?[]? groups)
+    {
+        if (groups != null && groups.Length != Steps.Count)
+            throw new InvalidOperationException($"{Id} のグループは手順 {groups.Length} 件分ですが、定義は {Steps.Count} 件です。");
+        return this with
+        {
+            Path = path ?? Path,
+            Steps = groups == null ? Steps : [.. Steps.Select((s, i) => new Step<TSystem>
+            {
+                Number = s.Number, Title = s.Title, Action = s.Action,
+                Group = string.IsNullOrWhiteSpace(groups[i]) ? null : groups[i],
+                Expected = s.Expected, Do = s.Do, Check = s.Check, Database = s.Database
+            })]
+        };
+    }
+}
 
 public sealed record Check<TSystem>(string Text, Func<TSystem, Observation[]> Run);
 
