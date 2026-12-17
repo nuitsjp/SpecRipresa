@@ -167,9 +167,13 @@ function finishFeature(run, part) {
   recordProcedure(run, part, "cleanup", "ok", "申請と見積書を削除しました。");
 }
 
-// 最後の機能は業務の事後条件を確認してから片付ける。中断時も実行中の機能だけを対象にする。
+// 最後の機能は業務の事後条件を確認してから片付ける。停止・中断時は、まだ実行していない呼び出しのうち
+// 事後処理が有効なもの（既定では最後の呼び出し）を1回だけ実行してテストDBを片付ける。
 function cleanupRun(run, scenario) {
-  if (run.activeCall) finishFeature(run, run.activeCall);
+  const done = new Set(run.procedures.filter(e => e.kind === "cleanup").map(e => e.part));
+  const target = scenario.parts.find(p => p.kind === "call" && !done.has(p.id) && run.settings.cleanup[p.id]);
+  if (target) finishFeature(run, target);
+  else if (run.activeCall) finishFeature(run, run.activeCall);
   delete run.state;
   delete run.cursor;
   recordProcedure(run, scenario.parts.at(-1), "cleanup", "ok", scenario.flow[0].prepare ? "モックの実行を終了しました。" : "この実行の申請と見積書をテストDBから削除しました。");
