@@ -11,8 +11,8 @@ const dateText = timestamp => new Date(timestamp).toLocaleString("ja-JP", {
 });
 const stateKey = "SpecRipresa.classification";
 const groupKey = "SpecRipresa.stepGroups.v3";
-const historyKey = "SpecRipresa.runs.v7";
-const settingsKey = "SpecRipresa.execution.v4";
+const historyKey = "SpecRipresa.runs.v8";
+const settingsKey = "SpecRipresa.execution.v5";
 const savedSettings = JSON.parse(localStorage.getItem(settingsKey)) ?? {};
 const savedGroups = JSON.parse(localStorage.getItem(groupKey)) ?? {};
 const stepGroupsFor = scenario => savedGroups[scenario.id] ?? scenario.stepGroups ?? [];
@@ -137,7 +137,7 @@ function verdictSummary(info, target) {
 function observationTable(record) {
   const { after, number, editable, canReview } = record.observed;
   const fields = after.page === "メニュー" ? [
-    ["画面", after.page], ["操作する人", after.role], ["氏名", after.role === "承認者" ? "森 健太" : "青木 遥"],
+    ["画面", after.page], ["操作する人", after.role], ["氏名", accountName(after.role)],
     ["メニュー項目", after.role === "承認者" ? "承認待ち一覧、決裁履歴" :
       after.image === "draftMenu" ? "自分の申請、下書きの続き" : "自分の申請、新規申請"]
   ] : [
@@ -181,6 +181,7 @@ function checkChoices(n) {
 
 function stepTable(detail = false) {
   const groups = run ? run.stepGroups : stepGroupsFor(scenario);
+  const settings = flowSettings();
   const rows = scenario.steps.map((key, i) => {
     const step = sample.steps[key];
     const selected = view !== "database" && index === i;
@@ -190,9 +191,14 @@ function stepTable(detail = false) {
     const groupId = (detail ? "detail-" : "") + "group-" + group?.first;
     const part = scenario.parts[stepPart(scenario, i + 1)];
     const feature = part.kind === "call" && scenarioById(part.owner);
+    const switching = feature && i + 1 < part.menuStep;
+    const omitted = switching && !settings.account[part.id];
     const featureHeading = feature && part.first === i + 1 ? `<tbody class="feature-heading"><tr>
       <th colspan="4"><div>${icon("folder", 16)}<span>${escapeText(feature.path.at(-1))}</span>
-        ${icon("right", 13)}<small>${feature.id}</small>${escapeText(feature.title)}</div></th>
+        ${icon("right", 13)}<small>${feature.id}</small>${escapeText(feature.title)}
+        <button type="button" class="prep-summary" data-part="${part.id}" ${busy() || detail ? "disabled" : ""}>
+          ${icon("tune",13)}${preparationLabel(part, settings)}
+        </button></div></th>
     </tr></tbody>` : "";
     const groupHeading = group?.first === i + 1 ? `<tbody class="step-group"><tr>
       <th colspan="4"><div>${icon("layers", 16)}<span id="${groupId}">${escapeText(group.name)}</span>
@@ -205,10 +211,10 @@ function stepTable(detail = false) {
       <tr>
         <th scope="rowgroup" class="step-number"><span class="num">${i + 1}</span></th>
         <th scope="rowgroup" class="operation">
-          ${heading}<p>${escapeText(step.action)}</p>
+          ${switching ? '<span class="prep-tag">事前準備</span>' : ""}${heading}<p>${escapeText(step.action)}</p>
         </th>
         <td class="expected" ${asking ? 'id="check-label-0"' : ""}>${step.expected}</td>
-        <td class="outcome">${resultCell(result, selected, detail, i)}${asking ? checkChoices(0) : ""}</td>
+        <td class="outcome">${omitted ? partBadge("skip") : resultCell(result, selected, detail, i)}${asking ? checkChoices(0) : ""}</td>
       </tr>
       ${result?.comment && (detail || selected) ? `<tr class="comment-row"><td colspan="4">判定コメント　${escapeText(result.comment)}</td></tr>` : ""}
     </tbody>${verificationRow(i + 1, detail)}`;
@@ -238,10 +244,13 @@ function renderSteps(scroll = false) {
 
 function renderContext() {
   const step = stepOf(scenario, index);
+  const part = scenario.parts[stepPart(scenario, index + 1)];
   let content;
   if (busy()) {
     const label = phase === "waiting" ? "目視確認" : phase === "running" ? "実行中" : "一時停止中";
     content = `<span class="live ${phase}">${label}</span>手順 ${index + 1}　${step.title}`;
+  } else if (part.kind === "call" && index + 1 < part.menuStep && !flowSettings().account[part.id]) {
+    content = "この切り替えは省略します。標準手順の参考映像を表示しています。";
   } else if (phase === "review") {
     const result = run.results[index];
     content = result ?

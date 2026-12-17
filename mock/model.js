@@ -46,22 +46,35 @@ function newRun(scenario, mode, layout, stepGroups, settings) {
 // 動画生成時に WPF から読み取った値と、各手順が期待する操作後の値を照合する。
 function completeStep(run, scenario, index) {
   const step = stepOf(scenario, index);
-  const observed = globalThis.observations[scenario.steps[index]];
+  let observed = globalThis.observations[scenario.steps[index]];
   const expected = sample.views[step.to];
   const part = scenario.parts[stepPart(scenario, index + 1)];
-  run.state.screen = { ...observed.after };
-  run.state.number = observed.number.replace("申請番号　", "");
+  const switching = part.kind === "call" && index + 1 < part.menuStep;
+  if (switching) {
+    const role = observed.after.role;
+    run.state.screen = menuFor(run.state.screen, role);
+    observed = { ...observed, after: run.state.screen, number: run.state.number && "申請番号　" + run.state.number };
+  } else {
+    run.state.screen = { ...observed.after };
+    run.state.number = observed.number.replace("申請番号　", "");
+  }
   run.results.push({
     part: part.id, owner: part.owner,
     number: index + 1, title: step.title, action: step.action, expected: step.expected,
     startSeconds: index * sample.secondsPerStep, endSeconds: (index + 1) * sample.secondsPerStep,
     before: stillPath(step.from), after: stillPath(step.to),
     movie: "media/" + scenario.id + ".webm",
-    observed, automated: Object.entries(expected).every(([k, value]) => observed.after[k] === value)
+    observed, automated: switching ? observed.after.role === expected.role && observed.after.page === "メニュー" :
+      Object.entries(expected).every(([k, value]) => observed.after[k] === value)
       && (!scenarioById(part.owner).compareRequest || !observed.editable),
     completed: Date.now(),
     checks: checksFor(step, run.mode).map(text => ({ text, verdict: null }))
   });
+  if (switching) {
+    const role = observed.after.role;
+    recordProcedure(run, part, "account", run.results.at(-1).automated ? "ok" : "ng",
+      `${role}の${accountName(role)}に切り替えました。`, { step: index + 1 });
+  }
 }
 
 const modeLabel = { guided: "伴走モード", auto: "自動モード" };

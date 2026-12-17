@@ -54,6 +54,32 @@ dialog.flow-dialog { width:min(948px,95vw); }
 .setting-field :focus { border-color:#708eeb; box-shadow:0 0 0 3px #3155d91a; }
 .node-actions { display:flex; gap:20px; flex-wrap:wrap; margin-top:18px; color:var(--blue); font-size:13px; }
 .node-actions button { gap:5px; }
+.feature-heading .prep-summary { margin-left:auto; color:#2452ab; font-size:12px; font-weight:500; gap:5px; }
+.prep-summary:enabled:hover { text-decoration:underline; }
+.feature-heading .prep-summary:disabled { opacity:1; }
+.prep-tag { display:inline-block; margin-bottom:3px; border-radius:4px; background:#edf2fc; color:#3d5e96; padding:1px 6px; font-size:11px; }
+.prep-grid { border:1px solid var(--line); border-radius:9px; margin:15px 0 10px; overflow:hidden; }
+.prep-line { display:grid; grid-template-columns:1.28fr 1fr 1.08fr; align-items:stretch; }
+.prep-line + .prep-line { border-top:1px solid var(--line); }
+.prep-line > * { padding:13px 10px; display:flex; align-items:center; gap:7px; }
+.prep-line b { font:600 12px "Segoe UI",sans-serif; color:var(--blue); }
+.prep-labels > * { background:#f2f6fc; font-size:12px; font-weight:600; padding-block:8px; }
+.prep-option { cursor:pointer; color:var(--sub); }
+.prep-option:hover { background:#f1f6ff; }
+.prep-option input { accent-color:var(--blue); width:17px; height:17px; margin:0; flex:none; }
+.prep-option small { font-size:13px; }
+.prep-option strong { color:var(--ink); font-weight:550; }
+.prep-option input:checked + span small,.prep-option input:not(:checked) + span strong { display:none; }
+.prep-subtitle,.prep-start { border-top:1px solid var(--line); margin-top:18px; padding-top:14px; }
+.prep-subtitle { margin-bottom:7px; }
+.prep-start summary { cursor:pointer; color:var(--blue); font-weight:600; }
+.prep-warnings p { padding:8px 10px; border-radius:6px; background:#fff6df; }
+@media (max-width:530px) {
+  .prep-line > * { padding:10px 4px; font-size:12px; gap:4px; }
+  .prep-line > div { align-items:start; flex-direction:column; }
+  .prep-option input { width:15px; height:15px; }
+  .prep-labels span { font-size:11px; }
+}
 .event-log { margin-top:18px; }
 .event-row { padding:12px 0; border-top:1px solid var(--line); font-size:13px; }
 .event-row div { display:flex; align-items:center; gap:10px; margin-bottom:3px; }
