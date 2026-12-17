@@ -39,7 +39,7 @@ const seconds = sample.secondsPerStep;
 const duration = () => scenario.steps.length * seconds;
 const busy = () => ["running", "paused", "waiting"].includes(phase);
 const autoRunning = () => mode === "auto" && phase === "running";
-const collapsed = new Set();
+const folderState = new Map();
 const modal = $("#modal");
 let toastTimer;
 
@@ -53,7 +53,8 @@ function notify(message) {
 function renderTree() {
   const term = $("#search").value.trim();
   let count = 0;
-  function branch(node, parent) {
+  const activePath = groupsFor(layout, scenario.id);
+  function branch(node, parent, depth = 0, onPath = true) {
     const items = node.scenarios.map(s => {
       count++;
       const active = s.id === scenario.id;
@@ -66,12 +67,13 @@ function renderTree() {
     }).join("");
     const folders = node.folders.map((f, i) => {
       const key = parent + "-" + i;
-      const open = term || !collapsed.has(key);
+      const active = onPath && activePath[depth]?.value === f.value && activePath[depth].name === f.name;
+      const open = term || (folderState.get(key) ?? active);
       return `<div class="folder">
-        <button data-folder="${key}" aria-expanded="${Boolean(open)}">
-          ${icon(open ? "down" : "right", 14)}${icon("folder", 17)}<span>${escapeText(f.value)}</span><small>${escapeText(f.name)}</small>
+        <button data-folder="${key}" aria-expanded="${Boolean(open)}" title="${escapeText(f.name)}">
+          ${icon(open ? "down" : "right", 14)}${icon("folder", 17)}<span>${escapeText(f.value)}</span>
         </button>
-        <div class="children" ${open ? "" : "hidden"}>${branch(f, key)}</div>
+        <div class="children" ${open ? "" : "hidden"}>${branch(f, key, depth + 1, active)}</div>
       </div>`;
     }).join("");
     return items + folders;
@@ -84,12 +86,12 @@ function renderTree() {
 }
 
 function renderHeading() {
-  const path = run ? run.path : groupsFor(layout, scenario.id);
-  $("#breadcrumbs").innerHTML = path.map(f => escapeText(f.value) + icon("right", 12)).join("") +
-    escapeText((path.at(-1)?.name ?? "") + "シナリオ") + `<span class="id">${scenario.id}</span>`;
+  $("#scenarioId").textContent = scenario.id;
   $("#title").textContent = scenario.title;
-  $("#goal").textContent = scenario.goal;
   $("#historyTab").disabled = busy();
+  const review = phase === "review";
+  $(review ? "#historyTab" : "#specTab").setAttribute("aria-current", "page");
+  $(review ? "#specTab" : "#historyTab").removeAttribute("aria-current");
   $("#specTab").disabled = busy();
   $(".show-catalog").disabled = busy();
   const active = phase === "running";
@@ -97,11 +99,11 @@ function renderHeading() {
   if (busy()) {
     const running = autoRunning() ? '<span class="live">実行中</span>' :
       button(active ? "pause" : "resume", active ? "一時停止" : "再開", active ? "pause" : "play", "primary");
-    controls = `<span class="mode-text">${modeLabel[mode]}</span>` +
-      (phase === "waiting" ? `<span class="checking">${icon("eye")}目視確認待ち</span>` : running) +
+    controls = `<span class="mode-text" title="${modeLabel[mode]}">${icon(mode === "guided" ? "people" : "auto")}</span>` +
+      (phase === "waiting" ? `<span class="checking">${icon("eye")}判定待ち</span>` : running) +
       iconButton("stop", "stop", "実行を中断");
   } else if (phase === "review") {
-    controls = button("history", "実行履歴", "history") + button("spec", "仕様書に戻る", "back") +
+    controls = iconButton("export", "download", "結果を保存") +
       button("start", "再実行", "reset", "primary");
   } else {
     controls = `<label class="mode-select">${icon(mode === "guided" ? "people" : "auto")}
@@ -109,7 +111,7 @@ function renderHeading() {
         <option value="guided" ${mode === "guided" ? "selected" : ""}>${modeLabel.guided}</option>
         <option value="auto" ${mode === "auto" ? "selected" : ""}>${modeLabel.auto}</option>
       </select>${icon("down", 14)}</label>` +
-      button("start", "テストを実行", "play", "primary");
+      button("start", "実行", "play", "primary");
   }
   $("#actions").innerHTML = controls;
   if ($('[data-action="start"]')) $('[data-action="start"]').disabled = phase !== "review" && !videoReady;
@@ -121,13 +123,9 @@ function renderHeading() {
 function runBanner() {
   const info = summary(run);
   return `<div class="run-banner">
-    <strong class="badge ${info.status}">${statusText[info.status]}</strong>
-    <span>${dateText(run.started)}</span><span>${modeLabel[run.mode]}</span>
-    <span>画面の自動確認 <b>${info.auto} / ${testCount(scenario)}</b></span>
-    ${run.mode === "guided" ? `<span>目視判定 ${verdictSummary(info, scenario)}</span>` : ""}
+    <strong class="badge ${info.status}" title="${dateText(run.started)}　${modeLabel[run.mode]}">${statusText[info.status]}</strong>
     ${run.database ? `<button data-action="database" class="db-jump ${run.database.differences.length ? "ng" : ""}">${icon("database",14)}DB照合${run.failure?.kind === "verify" && run.results.length < scenario.steps.length ? "で停止" : ""}　${run.database.differences.length ? "差分 " + run.database.differences.length + "件" : "全件一致"}${icon("right",13)}</button>` : ""}
-    ${run.failure && run.failure.kind !== "verify" ? `<button type="button" class="flow-error" data-part="${run.failure.part}">${run.failure.owner}　${procedureNames[run.failure.kind]}で停止　詳細${icon("right", 13)}</button>` : ""}
-    ${button("export", "結果を保存", "download", "quiet")}
+    ${run.failure && run.failure.kind !== "verify" ? `<button type="button" class="flow-error" data-part="${run.failure.part}">${run.failure.owner}　${procedureNames[run.failure.kind]}で停止${icon("right", 13)}</button>` : ""}
   </div>`;
 }
 
@@ -159,8 +157,9 @@ function observationTable(record) {
 function resultCell(result, selected, detail, i) {
   if (!result) {
     const active = selected && (phase === "running" || phase === "paused");
-    const label = active ? (phase === "paused" ? "一時停止" : "実行中") : "未実行";
-    return `<span class="state ${active ? "active" : ""}">${icon(active ? "play" : "time", 14)}${label}</span>`;
+    if (!active) return '<span class="idle-mark" title="未実行" aria-label="未実行">—</span>';
+    const label = phase === "paused" ? "一時停止" : "実行中";
+    return `<span class="state active">${icon("play", 14)}${label}</span>`;
   }
   const { status, skipped } = summary({ mode, results: [result] });
   const waiting = selected && phase === "waiting" && status === "pending";
@@ -170,12 +169,14 @@ function resultCell(result, selected, detail, i) {
   const amount = after.amount && Number(after.amount).toLocaleString("ja-JP") + "円";
   const field = stepOf(scenario, i).field;
   const actual = result.finding ? result.finding.actual : after.page === "メニュー" ? after.role + "メニュー" : field ? after[field] : after.page || after.error || [after.status, amount].filter(Boolean).join("　");
-  const showValues = phase === "review" && !detail;
-  return `<span class="state ${status}">${icon(symbol, 14)}${label}</span>
-    <p class="actual">${escapeText(actual)}</p>
-    ${!result.automated ? '<p class="failed">自動確認失敗</p>' : waiting ? '<p class="auto-ok">自動確認済み</p>' :
-      skipped ? `<p>目視未判定 ${skipped}件</p>` : ""}
-    ${showValues ? `<button class="values-link" data-record="${i}" aria-label="手順 ${scenario.numbers[i]} の結果の詳細">詳細${icon("right", 12)}</button>` : ""}`;
+  const compact = status === "ok" && !detail && !selected;
+  const badge = `<span class="state ${status}${compact ? " compact" : ""}" title="${label}">${icon(symbol, 15)}<span${compact ? ' class="sr-only"' : ""}>${label}</span></span>`;
+  const verdict = phase === "review" && !detail
+    ? `<button class="result-link" data-record="${i}" title="結果の詳細" aria-label="手順 ${scenario.numbers[i]}　${label}の詳細">${badge}${icon("right", 13)}</button>` : badge;
+  return `${waiting ? "" : verdict}
+    ${!compact ? `<p class="actual">${escapeText(actual)}</p>` : ""}
+    ${!result.automated ? '<p class="failed">自動確認失敗</p>' :
+      skipped && !waiting ? '<p>未判定</p>' : ""}`;
 }
 
 function checkChoices(n) {
@@ -187,15 +188,20 @@ function checkChoices(n) {
 
 function lifecycleRows(feature, call, settings, after, detail) {
   const actions = after ? feature.aftercare : feature.preparations;
-  return actions.map(action => {
+  return actions.map((action, order) => {
     const kind = action.kind;
     const clip = kind === "account" && call && call.first < call.menuStep;
     const enabled = !call || settings[kind][call.id];
     const event = run?.procedures.find(e => e.kind === kind && (!call || e.part === call.id));
     const label = action.title ?? (kind === "account" ? accountName(action.role) + "に切り替える" : "DBを初期化する");
     const title = clip && !detail ? `<button type="button" data-step="${call.first - 1}" ${busy() ? "disabled" : ""}>${label}</button>` : label;
-    return `<tr class="${clip && index === call.first - 1 ? "current-prep" : ""}"><th colspan="3"><span class="prep-tag">${after ? "事後処理" : "事前準備"}</span> ${title}</th>
-      <td>${event ? partBadge(event.status) : !enabled ? partBadge("skip") : run ? "未実行" : "自動実行"}</td></tr>`;
+    const status = event?.status ?? (!enabled ? "skip" : run ? "idle" : "auto");
+    const caption = status === "auto" ? "自動実行" : flowLabels[status];
+    const symbol = { ok: "tick", skip: "skip", auto: "play", idle: "time", ng: "close" }[status];
+    return `<tr class="${clip && index === call.first - 1 ? "current-prep" : ""}">
+      ${order === 0 ? `<th class="phase-label" rowspan="${actions.length}">${after ? "事後" : "事前"}</th>` : ""}
+      <th colspan="2">${title}</th>
+      <td><span class="setup-state ${status}" title="${caption}">${icon(symbol, 14)}${status === "skip" ? "省略" : `<span class="sr-only">${caption}</span>`}</span></td></tr>`;
   }).join("");
 }
 
@@ -219,24 +225,25 @@ function stepTable(detail = false) {
     const featureHeading = feature && part.first === i + 1 ? `<tbody class="feature-heading"><tr>
       <th colspan="4"><div>${icon("folder", 16)}<span>${escapeText(feature.path.at(-1))}</span>
         ${icon("right", 13)}<small>${feature.id}</small>${escapeText(feature.title)}
-        <button type="button" class="prep-summary" data-part="${part.id}" ${busy() || detail ? "disabled" : ""}>
-          ${icon("tune",13)}${preparationLabel(part, settings)}
-        </button></div></th>
+        ${busy() || detail ? "" : `<button type="button" class="prep-summary icon" data-part="${part.id}" title="${feature.id} の${run ? "処理記録" : "実行設定"}" aria-label="${feature.id} の${run ? "処理記録" : "実行設定"}">${icon(run ? "history" : "tune",15)}</button>`}</div></th>
     </tr></tbody>` : "";
     const prefix = featureHeading + (before ? `<tbody class="lifecycle${switching && selected ? " selected" : ""}">${before}</tbody>` : "");
     if (switching) return prefix;
     const groupHeading = group?.first === i + 1 ? `<tbody class="step-group"><tr>
       <th colspan="4"><div>${icon("layers", 16)}<span id="${groupId}">${escapeText(group.name)}</span>
-        <small>手順 ${scenario.numbers[group.first - 1]}${group.last === group.first ? "" : "〜" + scenario.numbers[group.last - 1]}</small></div></th>
+      </div></th>
     </tr></tbody>` : "";
+    const operation = (step.field || key === "submit" || key === "missingItem") ? step.title : step.action;
+    const text = escapeText(operation.replace(/。$/, ""));
     const heading = detail
-      ? `<div class="step-title">${step.title}</div>`
-      : `<button class="step-title" data-step="${i}" ${busy() ? "disabled" : ""} ${selected ? 'aria-current="step"' : ""}>${step.title}</button>`;
+      ? `<div class="step-title">${escapeText(step.title)}</div><p>${escapeText(step.action)}</p>`
+      : `<button class="step-title" data-step="${i}" ${busy() ? "disabled" : ""} ${selected ? 'aria-current="step"' : ""}>${text}</button>
+        ${step.field ? `<p>${escapeText(step.action)}</p>` : ""}`;
     return `${prefix}${groupHeading}<tbody class="step${feature ? " feature-step" : ""}${selected && !detail ? " selected" : ""}" ${group ? `aria-labelledby="${groupId}"` : ""}>
       <tr>
         <th scope="rowgroup" class="step-number"><span class="num">${scenario.numbers[i]}</span></th>
         <th scope="rowgroup" class="operation">
-          ${heading}<p>${escapeText(step.action)}</p>
+          ${heading}
         </th>
         <td class="expected" ${asking ? 'id="check-label-0"' : ""}>${step.expected}</td>
         <td class="outcome">${resultCell(result, selected, detail, i)}${asking ? checkChoices(0) : ""}</td>
@@ -253,7 +260,7 @@ function stepTable(detail = false) {
 
 function renderSteps(scroll = false) {
   renderFlow();
-  $("#stepCount").textContent = view === "database" ? "手順 " + (index + 1) + " の後" : scenario.numbers[index] ? scenario.numbers[index] + " / " + testCount(scenario) : "事前準備";
+  $("#stepCount").textContent = view === "database" ? "DB" : scenario.numbers[index] ? scenario.numbers[index] + " / " + testCount(scenario) : "事前準備";
   const area = $("#steps");
   area.innerHTML = stepTable();
   if (scroll) {
@@ -267,28 +274,6 @@ function renderSteps(scroll = false) {
   }
 }
 
-function renderContext() {
-  const step = stepOf(scenario, index);
-  const part = scenario.parts[stepPart(scenario, index + 1)];
-  let content;
-  if (busy()) {
-    const label = phase === "waiting" ? "目視確認" : phase === "running" ? "実行中" : "一時停止中";
-    content = `<span class="live ${phase}">${label}</span>${scenario.numbers[index] ? "手順 " + scenario.numbers[index] : "事前準備"}　${step.title}`;
-  } else if (part.kind === "call" && index + 1 < part.menuStep && !flowSettings().account[part.id]) {
-    content = "この切り替えは省略します。標準手順の参考映像を表示しています。";
-  } else if (phase === "review") {
-    const result = run.results[index];
-    content = result ?
-      `${icon("time", 16)}${timeText(result.startSeconds)} – ${timeText(result.endSeconds)}<span class="divider"></span>${result.preparation ? "事前準備・判定なし" : result.automated ? icon("check", 16) + "自動確認済み" : "自動確認失敗"}　${dateText(result.completed)}`
-      : "未実行の手順です。参考用のサンプル画面を表示しています。";
-  } else {
-    content = `${icon(mode === "guided" ? "people" : "auto", 17)}
-      ${mode === "guided" ? "事前準備と事後処理は自動で進み、テスト本体とDB照合で判定を待ちます。" : "自動モードでは、画面の値と実行条件から自動で合否を判定します。"}`;
-  }
-  $("#context").innerHTML = content;
-  if (phase !== "review") $("#viewTitle").textContent = busy() ? "実行画面" : "画面プレビュー";
-}
-
 function renderGate() {
   const panel = $("#decision");
   if (phase !== "waiting") {
@@ -297,8 +282,8 @@ function renderGate() {
   }
   const title = view === "database" ? "DB照合結果の確認" : `手順 ${scenario.numbers[index]} の確認`;
   panel.innerHTML = `<div id="gate">
-    <h3>${icon("eye")}${title} <span>${run.failure ? "差分があるため判定後に不合格で終了します" : "合格・不合格を選ぶと次に進みます"}</span></h3>
-    <input id="comment" type="text" placeholder="コメント（任意・判定前に入力）" aria-label="判定コメント" maxlength="240">
+    ${run.failure ? '<h3>DB差分のため判定後に不合格で終了します</h3>' : ""}
+    <input id="comment" type="text" placeholder="コメント（任意）" aria-label="判定コメント" maxlength="240">
   </div>`;
   $("#announce").textContent = title + "をお願いします。";
 }
@@ -317,7 +302,6 @@ function refresh(scroll = false) {
   renderHeading();
   renderGate();
   renderSteps(scroll);
-  renderContext();
   renderPlayer();
 }
 
@@ -349,11 +333,11 @@ function renderEvidence(panel) {
     return;
   }
   const number = scenario.numbers[index];
-  heading.textContent = `実行記録　${result.owner} ｜ ${number ? "手順 " + number : "事前準備"}`;
+  heading.textContent = `${result.owner}　${number ? "手順 " + number : "事前準備"}`;
   const negative = result.checks.some(c => c.verdict === "ng");
   const comment = result.comment ? `<p class="review-note${negative ? " rejected" : ""}"><b>判定コメント</b>${escapeText(result.comment)}</p>` : "";
   panel.innerHTML = `<div class="review-verdicts">${evidenceVerdicts(result)}</div>
-    ${evidenceComparison(result)}
+    ${result.finding ? `<div class="finding"><h3>${icon("flag", 16)}${escapeText(result.finding.title)}</h3></div>` : ""}
     ${result.finding ? "" : comment}
     ${result.movie ? `<div class="evidence-tools">
       <div class="switch" role="group" aria-label="証跡の表示">
@@ -361,10 +345,10 @@ function renderEvidence(panel) {
         <button data-proof="after">操作後</button>
         <button data-proof="movie">${icon("film",14)}動画</button>
       </div>
-      <button class="zoom-proof">${icon("expand",14)}拡大</button>
-    </div><div class="proof-frame"></div>` : '<p class="no-proof">このシナリオでは画像・動画を保存していません。</p>'}
+      <button class="zoom-proof" title="拡大" aria-label="拡大">${icon("expand",16)}</button>
+    </div><div class="proof-frame"></div>` : '<p class="no-proof">画像・動画なし</p>'}
     ${result.finding ? comment : ""}
-    <details ${result.movie ? "" : "open"}><summary>操作後の画面から取得した値</summary>${observationTable(result)}</details>`;
+    <details ${result.movie ? "" : "open"}><summary>取得値</summary>${observationTable(result)}</details>`;
   if (!result.movie) return;
   const frame = panel.querySelector(".proof-frame");
   const tabs = panel.querySelectorAll("[data-proof]");
@@ -379,9 +363,8 @@ function renderEvidence(panel) {
     }
     const label = type === "after" ? "操作後" : "操作前";
     const area = type === "after" && result.finding?.region;
-    const marker = area ? `<span class="missing-control" style="left:${area.x}%;top:${area.y}%;width:${area.width}%;height:${area.height}%"></span>` : "";
-    const picture = `<div class="proof-image"><img alt="${escapeText(result.title)}・${label}" src="${result[type]}">${marker}</div>
-      ${area ? '<div class="marker-note">赤い点線はボタンが表示されるはずの位置です。</div>' : ""}`;
+    const marker = area ? `<span class="missing-control" role="img" aria-label="ボタンの表示位置" title="ボタンの表示位置" style="left:${area.x}%;top:${area.y}%;width:${area.width}%;height:${area.height}%"></span>` : "";
+    const picture = `<div class="proof-image"><img alt="${escapeText(result.title)}・${label}" src="${result[type]}">${marker}</div>`;
     frame.innerHTML = picture;
     zoom.onclick = () => openDialog(result.title + "　" + label, `<div class="dialog-body">${picture}</div>`, "proof-dialog");
   }
@@ -399,6 +382,9 @@ function renderPlayer() {
   $("#database").hidden = !comparing;
   if (comparing) return renderDatabase();
   if (phase === "review") return renderEvidence(panel);
+  const part = scenario.parts[stepPart(scenario, index + 1)];
+  const skipped = part.kind === "call" && index + 1 < part.menuStep && !flowSettings().account[part.id];
+  $("#viewTitle").textContent = busy() ? "実行画面" : skipped ? "参考画面（省略）" : "プレビュー";
   const step = stepOf(scenario, index);
   const moving = view === "movie";
   movie.hidden = !moving;
@@ -473,7 +459,6 @@ function selectStep(i, scroll = true) {
   if (view === "movie") movie.currentTime = index * seconds;
   renderSteps(scroll);
   renderPlayer();
-  renderContext();
 }
 
 function stepAt(time) {
@@ -486,8 +471,7 @@ function syncPlayer() {
     index = current;
     renderSteps(true);
     renderPlayer();
-    renderContext();
-  }
+    }
   position();
 }
 
@@ -596,6 +580,7 @@ function loadScenario(next, record = null) {
   run = record;
   phase = record ? "review" : "read";
   if (record) mode = record.mode;
+  if (next !== scenario) folderState.clear();
   scenario = next;
   index = record ? reviewIndex(record) : 0;
   view = !record && sample.views[stepOf(next, 0).from].page ? "before" : "after";
@@ -659,14 +644,12 @@ function pauseRun() {
   phase = "paused";
   renderHeading();
   renderSteps();
-  renderContext();
 }
 
 function resumeRun() {
   phase = "running";
   renderHeading();
   renderSteps();
-  renderContext();
   playMovie();
 }
 
