@@ -21,6 +21,10 @@ if (!layout.paths["F-08"]) {
   layout.paths["F-08"] = layout.levels.map(level => scenarioById("F-08").path[sample.levels.indexOf(level)] ?? "");
 }
 let runs = JSON.parse(localStorage.getItem(historyKey)) ?? [];
+if (runs.some(record => !record.mediaOwners)) {
+  runs.forEach(retainErrorMedia);
+  localStorage.setItem(historyKey, JSON.stringify(runs));
+}
 let scenario = scenarios.find(s => s.id === location.hash.slice(1)) ?? scenarios[0];
 let index = 0;
 let mode = "guided";
@@ -107,7 +111,7 @@ function renderHeading() {
       button("start", "テストを実行", "play", "primary");
   }
   $("#actions").innerHTML = controls;
-  if ($('[data-action="start"]')) $('[data-action="start"]').disabled = !videoReady;
+  if ($('[data-action="start"]')) $('[data-action="start"]').disabled = phase !== "review" && !videoReady;
   $("#result").innerHTML = phase === "review" ? runBanner() : "";
   $("#workspace").dataset.phase = phase;
   $("#editGroups").hidden = phase !== "read";
@@ -315,11 +319,33 @@ function refresh(scroll = false) {
   renderPlayer();
 }
 
+function renderEvidence(panel) {
+  const result = run.results[index];
+  if (!result) {
+    panel.textContent = "この手順は実行されていません。";
+    return;
+  }
+  const media = result.movie ? `<p>${result.owner}　操作動画</p>
+    <video controls muted playsinline src="${result.movie}#t=${result.startSeconds}"></video>
+    <details><summary>操作前の画像</summary><img alt="操作前" src="${result.before}"></details>
+    <details open><summary>操作後の画像</summary><img alt="操作後" src="${result.after}"></details>` :
+    '<p>このシナリオにエラーがないため、画像と動画は保存していません。</p>';
+  panel.innerHTML = `<h3>${result.owner}　${escapeText(result.title)}</h3>
+    <p><small>操作</small>${escapeText(result.action)}</p>
+    ${result.preparation ? "事前準備・判定なし" : `<p><small>期待値</small>${escapeText(result.expected)}</p>${observationTable(result)}`}
+    ${result.comment ? `<p><small>判定コメント</small>${escapeText(result.comment)}</p>` : ""}${media}`;
+}
+
 function renderPlayer() {
+  const panel = $("#evidence");
+  panel.replaceChildren();
+  panel.hidden = phase !== "review" || view === "database";
+  $("#viewer").classList.toggle("recording", phase === "review");
   const comparing = view === "database";
   $("#viewer").classList.toggle("comparing", comparing);
   $("#database").hidden = !comparing;
   if (comparing) return renderDatabase();
+  if (phase === "review") return renderEvidence(panel);
   const step = stepOf(scenario, index);
   const moving = view === "movie";
   movie.hidden = !moving;
@@ -413,7 +439,7 @@ function syncPlayer() {
 }
 
 function playToggle() {
-  if (view === "database" || !videoReady || autoRunning()) return;
+  if (phase === "review" || view === "database" || !videoReady || autoRunning()) return;
   if (phase === "running") return pauseRun();
   if (phase === "paused") return resumeRun();
   if (!movie.paused) return movie.pause();
@@ -487,6 +513,7 @@ async function loadVideo(path) {
   if (movie.src.startsWith("blob:")) URL.revokeObjectURL(movie.src);
   movie.removeAttribute("src");
   movie.load();
+  if (!path) return;
   try {
     let source = path;
     if (location.protocol !== "file:") {
@@ -522,8 +549,10 @@ function loadScenario(next, record = null) {
   databaseExample = record?.settings.example ?? "match";
   rowFilter = "";
   const path = "media/" + scenario.id + ".webm?v=menu1";
-  $("#download").href = path;
-  loadVideo(path);
+  if (!record) {
+    $("#download").href = path;
+    loadVideo(path);
+  }
   $("#download").download = scenario.id + ".webm";
   $("#steps").scrollTop = 0;
   document.title = scenario.id + " " + scenario.title + " ｜ SpecRipresa";
@@ -539,6 +568,11 @@ function loadScenario(next, record = null) {
 }
 
 function startRun() {
+  if (phase === "review") {
+    movie.addEventListener("loadedmetadata", startRun, { once: true });
+    loadScenario(scenario);
+    return;
+  }
   movie.pause();
   index = 0;
   phase = "running";
@@ -584,6 +618,11 @@ function resumeRun() {
 }
 
 function showResult() {
+  if (run) {
+    loadVideo(null);
+    $("#still").removeAttribute("src");
+    $("#download").removeAttribute("href");
+  }
   if (run?.database && (run.database.differences.length || (run.database.checks && run.database.checks[0].verdict !== "ok"))) openDatabase();
   else refresh(true);
 }
@@ -597,6 +636,7 @@ function finishRun(stopped) {
   phase = "review";
   index = reviewIndex(run);
   if ($("#viewer").classList.contains("enlarged")) commands.expand();
+  retainErrorMedia(run);
   runs.unshift(run);
   localStorage.setItem(historyKey, JSON.stringify(runs));
   view = "after";
