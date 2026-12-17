@@ -5,7 +5,7 @@ const button = (action, label, symbol, style = "secondary", attributes = "") =>
   `<button class="${style}" data-action="${action}" ${attributes}>${symbol ? icon(symbol, 16) : ""}${label}</button>`;
 const iconButton = (action, name, label, attributes = "") =>
   `<button class="icon" data-action="${action}" title="${label}" aria-label="${label}" ${attributes}>${icon(name)}</button>`;
-const timeText = seconds => String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
+const timeText = seconds => seconds.toFixed(2) + "秒";
 const dateText = timestamp => new Date(timestamp).toLocaleString("ja-JP", {
   year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
 });
@@ -470,7 +470,7 @@ function loadScenario(next, record = null) {
   scenario = next;
   index = record ? reviewIndex(record) : 0;
   view = !record && sample.views[stepOf(next, 0).from].page ? "before" : "after";
-  const path = "media/" + scenario.id + ".webm";
+  const path = "media/" + scenario.id + ".webm?v=fast1";
   $("#download").href = path;
   loadVideo(path);
   $("#download").download = scenario.id + ".webm";

@@ -1,6 +1,7 @@
 // 操作モックでは担当者ごとの一覧を経由して詳細を開く。
 {
   const { scenarios, views, steps } = globalThis.specification;
+  globalThis.specification.secondsPerStep = 0.25;
   const byId = id => scenarios.find(s => s.id === id);
   const lists = { home: "blank", inbox: "reviewing", inboxCorrected: "reviewed",
     myReturned: "revising", myApproved: "confirmed", myCorrected: "finished" };
