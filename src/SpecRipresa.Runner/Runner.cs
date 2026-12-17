@@ -174,7 +174,7 @@ public static class Runner
             Condition(r.After[0], feature.Then, $"{name}事後条件を満たしていません。");
             var output = feature.Output(system);
             call.Output.Set(output);
-            Update(() => { r.Output = output; r.End = recorder!.Seconds; });
+            Update(() => { if (output is not None) r.Output = output; r.End = recorder!.Seconds; });
             if (call.Cleanup && !Cleanup(index))
                 throw new StopRun($"{name}事後処理を実行できませんでした。", infrastructure: true);
             Update(() => r.Status = Passed(r) ? "ok" : "ng");
