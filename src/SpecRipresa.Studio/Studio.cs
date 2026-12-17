@@ -32,7 +32,8 @@ internal sealed class Studio<TSystem>(string title, List<ScenarioPlan<TSystem>> 
         app.UseStaticFiles(new StaticFileOptions { FileProvider = site });
         app.UseStaticFiles(new StaticFileOptions { FileProvider = new PhysicalFileProvider(runs), RequestPath = "/runs" });
 
-        // scenarios は保存済みの実行設定を反映した仕様書、defaults は C# の定義どおりの実行設定。
+        // scenarios は保存済みの設定を反映した仕様書。levels と paths は分類名と、分類名の数に揃えた各シナリオの分類。
+        // defaults は C# の定義どおりの値（業務のグループは呼び出し先の機能のグループ）。
         app.MapGet("/api/project", () =>
         {
             lock (gate)
@@ -40,8 +41,16 @@ internal sealed class Studio<TSystem>(string title, List<ScenarioPlan<TSystem>> 
                 return Json(new
                 {
                     title,
-                    scenarios = plans.Select(p => RunRecord.From(Effective(p))),
-                    defaults = plans.ToDictionary(p => p.Id, p => p.Calls.Select(c => c.Settings))
+                    levels = settings.Levels,
+                    paths = plans.ToDictionary(p => p.Id, settings.PathOf),
+                    scenarios = plans.Select(p => RunRecord.From(settings.Apply(p))),
+                    defaults = new
+                    {
+                        levels = settings.DefaultLevels,
+                        paths = plans.ToDictionary(p => p.Id, settings.DefaultPathOf),
+                        groups = plans.ToDictionary(p => p.Id, settings.DefaultGroupsOf),
+                        calls = plans.ToDictionary(p => p.Id, p => p.Calls.Select(c => c.Settings))
+                    }
                 });
             }
         });
@@ -51,7 +60,34 @@ internal sealed class Studio<TSystem>(string title, List<ScenarioPlan<TSystem>> 
             if (plan == null) return Results.NotFound();
             if (plan.Given == null) return Results.BadRequest("機能の単独実行は、事前処理と事後処理をすべて行います。");
             if (request.Calls != null && request.Calls.Length != plan.Calls.Count) return Results.BadRequest("呼び出しの数が定義と異なります。");
-            lock (gate) settings.Save(plan.Id, request.Calls, plan.Calls.Select(c => c.Settings));
+            lock (gate) settings.SaveCalls(plan.Id, request.Calls, plan.Calls.Select(c => c.Settings));
+            return Results.Ok();
+        });
+        app.MapPost("/api/groups", (GroupsRequest request) =>
+        {
+            var plan = plans.FirstOrDefault(p => p.Id == request.Scenario);
+            if (plan == null) return Results.NotFound();
+            if (request.Groups != null && request.Groups.Length != plan.Calls.Sum(c => c.Feature.Steps.Count))
+                return Results.BadRequest("手順の数が定義と異なります。");
+            var groups = request.Groups?.Select(g => string.IsNullOrWhiteSpace(g) ? null : g.Trim()).ToArray();
+            lock (gate) settings.SaveGroups(plan.Id, groups, settings.DefaultGroupsOf(plan));
+            return Results.Ok();
+        });
+        app.MapPost("/api/layout", (LayoutRequest request) =>
+        {
+            var defaults = new RunSettings.Layout(settings.DefaultLevels, plans.ToDictionary(p => p.Id, settings.DefaultPathOf));
+            if (request.Levels == null)
+            {
+                lock (gate) settings.SaveLayout(null, defaults);
+                return Results.Ok();
+            }
+            var levels = request.Levels.Select(l => l.Trim()).ToArray();
+            if (levels.Length == 0 || levels.Any(l => l == "") || levels.Distinct().Count() != levels.Length)
+                return Results.BadRequest("分類名は1つ以上、空白や同じ名前にしないでください。");
+            if (request.Paths == null || plans.Any(p => request.Paths.GetValueOrDefault(p.Id)?.Length != levels.Length))
+                return Results.BadRequest("すべてのシナリオの分類を、分類名と同じ数だけ指定してください。");
+            var paths = plans.ToDictionary(p => p.Id, p => request.Paths[p.Id].Select(v => v.Trim()).ToArray());
+            lock (gate) settings.SaveLayout(new(levels, paths), defaults);
             return Results.Ok();
         });
         app.MapGet("/api/runs", History);
@@ -92,7 +128,7 @@ internal sealed class Studio<TSystem>(string title, List<ScenarioPlan<TSystem>> 
         {
             if (current?.FinishedAt == null && current != null) return Results.Conflict("別のシナリオを実行中です。");
             // 再実行では記録時の実行設定を使う。指定がなければ保存済みの設定。
-            var plan = request.Settings != null ? found.With(request.Settings) : Effective(found);
+            var plan = settings.Apply(found).With(request.Settings);
             var record = Runner.Create(plan, request.Mode, runs);
             var cancel = new CancellationTokenSource();
             current = record;
@@ -113,8 +149,6 @@ internal sealed class Studio<TSystem>(string title, List<ScenarioPlan<TSystem>> 
         try { return answer.Task.WaitAsync(token).GetAwaiter().GetResult(); }
         finally { lock (gate) if (waiting?.Answer == answer) waiting = null; }
     }
-
-    private ScenarioPlan<TSystem> Effective(ScenarioPlan<TSystem> plan) => plan.With(settings.Calls.GetValueOrDefault(plan.Id));
 
     private IResult History()
     {
@@ -142,5 +176,7 @@ internal sealed class Studio<TSystem>(string title, List<ScenarioPlan<TSystem>> 
 
     internal sealed record StartRequest(string Scenario, string Mode, CallSettings[]? Settings);
     internal sealed record SettingsRequest(string Scenario, CallSettings[]? Calls);
+    internal sealed record GroupsRequest(string Scenario, string?[]? Groups);
+    internal sealed record LayoutRequest(string[]? Levels, Dictionary<string, string[]>? Paths);
     internal sealed record JudgeRequest(string Target, bool Passed, string? Comment);
 }

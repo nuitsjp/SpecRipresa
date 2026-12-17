@@ -57,17 +57,22 @@ function render(force) {
   renderRecord(record);
 }
 
+// 分類の順に並べ、分類が変わるところに分類名と値の見出しを入れる。空欄の階層は飛ばす。
 function renderCatalog() {
-  const scenarios = state.project.scenarios;
+  const { levels, paths } = state.project;
+  const key = s => paths[s.scenario].join("\u0000");
+  const scenarios = [...state.project.scenarios].sort((a, b) => key(a).localeCompare(key(b), "ja") || a.scenario.localeCompare(b.scenario));
   $("#scenarioCount").textContent = scenarios.length;
-  let folder = "";
+  let folder = null;
   $("#scenarios").innerHTML = scenarios.map(s => {
-    const path = s.path.join(" / ");
-    const head = path !== folder ? `<div class="folder">${esc(path)}</div>` : "";
+    const path = key(s);
+    const parts = paths[s.scenario].map((v, i) => v && `<span class="level">${esc(levels[i])}</span>${esc(v)}`).filter(Boolean);
+    const head = path !== folder ? `<div class="folder">${parts.join(" › ") || "分類なし"}</div>` : "";
     folder = path;
     const current = state.tab === "spec" && s.scenario === state.scenario ? " aria-current=\"page\"" : "";
     return `${head}<button class="scenario" data-scenario="${esc(s.scenario)}"${current}><span class="id">${esc(s.scenario)}</span>${esc(s.title)}</button>`;
-  }).join("");
+  }).join("") + `<button class="secondary layout" id="layout">分類設定</button>`;
+  $("#layout").onclick = openLayout;
   document.querySelectorAll("[data-scenario]").forEach(b => b.onclick = () => {
     state.tab = "spec"; state.scenario = b.dataset.scenario; state.selected = null; location.hash = state.scenario; render(true);
   });
@@ -149,6 +154,7 @@ function renderRecord(record) {
       ? `<span class="status 実行中">${record.waiting ? "判定待ち" : "実行中"}</span><span>${modeName(record.mode)}</span><button class="danger" id="stop">停止</button>`
       : `${record.status ? `<span class="status ${esc(record.status)}">${esc(record.status)}</span>` : ""}
          <select id="mode"><option value="auto">自動モード</option><option value="guided">伴走モード</option></select>
+         <button class="secondary" id="groups">グループ</button>
          ${record.given ? `<button class="secondary" id="settings">実行設定</button>` : ""}
          <button class="primary" id="run" ${running(state.live) ? "disabled" : ""}>▶ 実行</button>`;
   const table = rows(record).map(row => {
@@ -209,6 +215,7 @@ function bind(record) {
   // 再実行では記録時のモードと実行設定を使う。
   $("#rerun")?.addEventListener("click", () => run(record.scenario, record.mode, record.calls.map(c => c.settings)));
   $("#settings")?.addEventListener("click", () => openSettings(record));
+  $("#groups")?.addEventListener("click", () => openGroups(record));
   $("#stop")?.addEventListener("click", () => api("runs/current/stop", {}));
   $("#back")?.addEventListener("click", () => { state.opened = null; render(true); });
   // 動画は呼び出しの区間を切り出したもの。手順の秒数は録画全体の秒数なので、呼び出しの開始を引く。
@@ -263,37 +270,97 @@ function callLog(call) {
       <tr><td>出力</td><td>${call.status ? value(call.output) : "まだ実行していません。"}</td></tr></tbody></table>`;
 }
 
-// 業務の実行設定。呼び出しごとに DB 初期化・アカウント切り替え・データ削除を選び、specripresa.settings.json に保存する。
-function openSettings(record) {
-  const defaults = state.project.defaults[record.scenario];
-  const has = (call, kind) => call.before.some(p => p.kind === kind) || call.after.some(p => p.kind === kind);
-  const box = (c, name, label, enabled) => `<label><input type="checkbox" data-call="${c}" name="${name}" ${enabled ? "" : "disabled"}>${label}</label>`;
+// 設定のダイアログ。保存すると仕様書を読み直して描き直す。
+function openDialog(html, save) {
   const dialog = document.createElement("dialog");
   dialog.className = "settings";
-  dialog.innerHTML = `<form method="dialog"><h2>実行設定　${esc(record.scenario)}　${esc(record.title)}</h2>
-    <p class="goal">呼び出しごとに、事前処理と事後処理を行うかを選びます。設定はテストプロジェクトの specripresa.settings.json に保存し、Studio とコマンドラインの実行に使います。</p>
-    <table class="values"><thead><tr><th>呼び出し</th><th>事前処理</th><th>事後処理</th></tr></thead><tbody>${record.calls.map((call, c) => `
-      <tr><td><span class="tag">${esc(call.scenario)}</span> ${esc(call.title)}</td>
-        <td>${box(c, "initialize", "DB 初期化", has(call, "initialize"))}${box(c, "account", "アカウント切り替え", has(call, "account"))}</td>
-        <td>${box(c, "cleanup", "データ削除", has(call, "cleanup"))}</td></tr>`).join("")}</tbody></table>
+  dialog.innerHTML = `<form method="dialog">${html}
     <div class="dialog-actions"><button type="button" class="secondary" id="reset">初期設定に戻す</button><span></span>
       <button type="button" class="secondary" id="cancel">キャンセル</button><button type="submit" class="primary">設定を保存</button></div></form>`;
   document.body.append(dialog);
-  const fill = calls => dialog.querySelectorAll("input[data-call]").forEach(i => i.checked = calls[i.dataset.call][i.name]);
-  fill(record.calls.map(c => c.settings));
-  dialog.querySelector("#reset").onclick = () => fill(defaults);
   dialog.querySelector("#cancel").onclick = () => dialog.close();
   dialog.onclose = () => dialog.remove();
   dialog.querySelector("form").onsubmit = async e => {
     e.preventDefault();
-    const calls = record.calls.map((_, c) => Object.fromEntries(["initialize", "account", "cleanup"].map(name =>
-      [name, dialog.querySelector(`input[data-call="${c}"][name="${name}"]`).checked])));
-    await api("settings", { scenario: record.scenario, calls });
+    try { await save(); } catch (error) { alert(error.message); return; }
     state.project = await api("project");
     dialog.close();
     render(true);
   };
   dialog.showModal();
+  return dialog;
+}
+
+// 分類設定。列が分類の階層で、すべてのシナリオの分類を specripresa.settings.json に保存する。空欄の階層は飛ばす。
+function openLayout() {
+  const { project } = state;
+  let draft = { levels: [...project.levels], paths: structuredClone(project.paths) };
+  const table = () => `<table class="values layout"><thead><tr><th>シナリオ</th>${draft.levels.map((l, i) => `<th>
+      <input data-level="${i}" value="${esc(l)}" aria-label="第${i + 1}階層の分類名" placeholder="分類名">
+      <button type="button" class="quiet" data-remove="${i}" title="この階層を削除" ${draft.levels.length > 1 ? "" : "disabled"}>✕</button></th>`).join("")}</tr></thead>
+    <tbody>${project.scenarios.map(s => `<tr><td><span class="tag">${esc(s.scenario)}</span> ${esc(s.title)}</td>${draft.paths[s.scenario].map((v, i) =>
+      `<td><input data-path="${esc(s.scenario)}" data-level="${i}" value="${esc(v)}" placeholder="指定なし" aria-label="${esc(s.scenario)} 第${i + 1}階層"></td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  const dialog = openDialog(`<h2>分類設定</h2>
+    <p class="goal">列が分類の階層です。空欄の階層は飛ばします。設定はテストプロジェクトの specripresa.settings.json に保存します。
+      <button type="button" class="secondary" id="addLevel">階層を追加</button></p>
+    <div class="scroll" id="layoutTable"></div>`,
+    () => api("layout", draft));
+  const draw = () => {
+    dialog.querySelector("#layoutTable").innerHTML = table();
+    dialog.querySelectorAll("[data-remove]").forEach(b => b.onclick = () => {
+      const i = Number(b.dataset.remove);
+      draft.levels.splice(i, 1);
+      Object.values(draft.paths).forEach(p => p.splice(i, 1));
+      draw();
+    });
+  };
+  dialog.querySelector("#layoutTable").oninput = e => {
+    const { level, path } = e.target.dataset;
+    (path ? draft.paths[path] : draft.levels)[Number(level)] = e.target.value;
+  };
+  dialog.querySelector("#addLevel").onclick = () => {
+    draft.levels.push("");
+    Object.values(draft.paths).forEach(p => p.push(""));
+    draw();
+  };
+  dialog.querySelector("#reset").onclick = () => { draft = { levels: [...project.defaults.levels], paths: structuredClone(project.defaults.paths) }; draw(); };
+  draw();
+}
+
+// 手順のグループ。手順ごとにグループ名を入れ、同じ機能で続く同じ名前の手順を1つのグループにまとめる。
+// 業務では、保存するまで呼び出し先の機能のグループを使う。
+function openGroups(record) {
+  const steps = record.calls.flatMap(call => call.steps.map(step => ({ call, step })));
+  const names = [...new Set(steps.map(s => s.step.group).filter(Boolean))];
+  const business = record.calls.length > 1;
+  const dialog = openDialog(`<h2>グループ　${esc(record.scenario)}　${esc(record.title)}</h2>
+    <p class="goal">手順ごとにグループ名を入れます。同じ機能で続く同じ名前の手順を1つのグループとして表示します。空欄はグループなしです。
+      ${business ? "業務で保存するまでは、呼び出し先の機能のグループを使います。" : ""}</p>
+    <datalist id="groupNames">${names.map(n => `<option value="${esc(n)}">`).join("")}</datalist>
+    <div class="scroll"><table class="values groups"><thead><tr><th>番号</th><th>手順</th><th>グループ名</th></tr></thead><tbody>${steps.map(({ call, step }, i) =>
+      `${business && call.steps[0] === step ? `<tr class="call"><td></td><td colspan="2"><span class="tag">${esc(call.scenario)}</span> ${esc(call.title)}</td></tr>` : ""}
+      <tr><td class="no">${step.number}</td><td>${esc(step.title)}</td><td><input data-step="${i}" list="groupNames" value="${esc(step.group ?? "")}" aria-label="手順 ${step.number} のグループ名"></td></tr>`).join("")}</tbody></table></div>`,
+    () => api("groups", { scenario: record.scenario, groups: [...dialog.querySelectorAll("[data-step]")].map(i => i.value) }));
+  dialog.querySelector("#reset").onclick = () =>
+    dialog.querySelectorAll("[data-step]").forEach(i => i.value = state.project.defaults.groups[record.scenario][i.dataset.step] ?? "");
+}
+
+// 業務の実行設定。呼び出しごとに DB 初期化・アカウント切り替え・データ削除を選び、specripresa.settings.json に保存する。
+function openSettings(record) {
+  const defaults = state.project.defaults.calls[record.scenario];
+  const has = (call, kind) => call.before.some(p => p.kind === kind) || call.after.some(p => p.kind === kind);
+  const box = (c, name, label, enabled) => `<label><input type="checkbox" data-call="${c}" name="${name}" ${enabled ? "" : "disabled"}>${label}</label>`;
+  const dialog = openDialog(`<h2>実行設定　${esc(record.scenario)}　${esc(record.title)}</h2>
+    <p class="goal">呼び出しごとに、事前処理と事後処理を行うかを選びます。設定はテストプロジェクトの specripresa.settings.json に保存し、Studio とコマンドラインの実行に使います。</p>
+    <table class="values"><thead><tr><th>呼び出し</th><th>事前処理</th><th>事後処理</th></tr></thead><tbody>${record.calls.map((call, c) => `
+      <tr><td><span class="tag">${esc(call.scenario)}</span> ${esc(call.title)}</td>
+        <td>${box(c, "initialize", "DB 初期化", has(call, "initialize"))}${box(c, "account", "アカウント切り替え", has(call, "account"))}</td>
+        <td>${box(c, "cleanup", "データ削除", has(call, "cleanup"))}</td></tr>`).join("")}</tbody></table>`,
+    () => api("settings", { scenario: record.scenario, calls: record.calls.map((_, c) => Object.fromEntries(["initialize", "account", "cleanup"].map(name =>
+      [name, dialog.querySelector(`input[data-call="${c}"][name="${name}"]`).checked]))) }));
+  const fill = calls => dialog.querySelectorAll("input[data-call]").forEach(i => i.checked = calls[i.dataset.call][i.name]);
+  fill(record.calls.map(c => c.settings));
+  dialog.querySelector("#reset").onclick = () => fill(defaults);
 }
 
 function database(item) {

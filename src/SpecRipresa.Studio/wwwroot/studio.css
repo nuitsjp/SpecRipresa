@@ -106,3 +106,10 @@ dialog.settings input:disabled + * , dialog.settings label:has(input:disabled) {
 .dialog-actions { display:flex; gap:8px; margin-top:16px; } .dialog-actions span { flex:1; }
 .values code { font-size:12px; word-break:break-all; }
 .steps tr.call { cursor:pointer; } .steps tr.call.selected td { background:var(--pale); }
+.folder .level { margin-right:4px; padding:0 5px; border-radius:4px; background:#eef1f6; font-weight:500; font-size:11.5px; }
+#catalog .layout { display:block; margin:16px 20px; }
+dialog.settings .scroll { max-height:60vh; overflow:auto; }
+dialog.settings table.layout input:not([type]) , dialog.settings table.groups input { width:100%; min-width:110px; padding:4px 6px; border:1px solid var(--line, #d5dbe5); border-radius:5px; margin:0; }
+dialog.settings table.layout th input { width:calc(100% - 30px); min-width:90px; }
+dialog.settings button.quiet { border:0; background:none; color:var(--sub); cursor:pointer; }
+dialog.settings table.groups tr.call td { background:#f6f8fb; font-weight:600; }
