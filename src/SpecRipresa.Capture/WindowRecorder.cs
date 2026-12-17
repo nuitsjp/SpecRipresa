@@ -369,7 +369,7 @@ public sealed class WindowRecorder : IEvidenceRecorder
     private static (int Left, int Top, int Width, int Height) Bounds(IntPtr handle)
     {
         const int extendedFrameBounds = 9;
-        DwmGetWindowAttribute(handle, extendedFrameBounds, out var r, Marshal.SizeOf<Rect>());
+        DwmGetWindowAttribute(handle, extendedFrameBounds, out Rect r, Marshal.SizeOf<Rect>());
         return (r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
     }
 
