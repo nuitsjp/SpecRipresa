@@ -39,6 +39,8 @@ jobs:
           $defect = Get-ChildItem out/defect/runs -Directory | Select-Object -First 1
           $record = Get-Content "$($defect.FullName)/record.json" -Raw | ConvertFrom-Json
           if ($record.database.status -ne 'ng' -or -not (Test-Path "$($defect.FullName)/F-01.webm")) { throw '不合格の記録が想定と異なります。' }
+          # 不具合の例の終了コード 1 が手順の結果にならないようにする。
+          exit 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:
