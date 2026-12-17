@@ -9,8 +9,16 @@ internal record Screen(string Role, string Status, string Item, string Amount, s
 
 public partial class PurchaseView : UserControl
 {
-    public PurchaseView()
+    // アプリの画面として使うときに設定する。DemoExport は申請画面だけを単独で操作するため設定しない。
+    private readonly Func<string, long, string, string>? save;
+    internal event Action? MenuRequested;
+    private string number = "REQ-001";
+
+    public PurchaseView() : this(null) { }
+
+    internal PurchaseView(Func<string, long, string, string>? save)
     {
+        this.save = save;
         InitializeComponent();
         StartNew(this, new RoutedEventArgs());
     }
@@ -41,9 +49,10 @@ public partial class PurchaseView : UserControl
         Status.Text = status;
         Person.Text = requester ? "青木 遥" : "森 健太";
         SwitchRole.Content = requester ? "承認者に切替" : "申請者に切替";
-        SwitchRole.Visibility = VisibleIf(status != "下書き");
+        SwitchRole.Visibility = VisibleIf(status != "下書き" && save == null);
+        MenuButton.Visibility = VisibleIf(save != null);
         Heading.Text = status == "下書き" ? "新規申請" : "申請内容";
-        Number.Text = status == "下書き" ? "" : "申請番号　REQ-001";
+        Number.Text = status == "下書き" ? "" : "申請番号　" + number;
         var colors = status switch
         {
             "承認待ち" => ("#FFF2CE", "#854E02"),
@@ -90,10 +99,13 @@ public partial class PurchaseView : UserControl
             Error.Text = "購入理由を入力してください。";
         else
         {
+            if (save != null) number = save(Item.Text, amount, Purpose.Text);
             Comment.Clear();
             ShowState("申請者", "承認待ち");
         }
     }
+
+    private void ReturnToMenu(object sender, RoutedEventArgs e) => MenuRequested?.Invoke();
 
     private void ChangeRole(object sender, RoutedEventArgs e) =>
         ShowState(Role.Text == "申請者" ? "承認者" : "申請者", Status.Text);
