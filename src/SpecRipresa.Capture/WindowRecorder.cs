@@ -124,7 +124,7 @@ public sealed class WindowRecorder : IEvidenceRecorder
             var found = new List<IntPtr>();
             EnumWindows((handle, _) =>
             {
-                if (handle != window && IsWindowVisible(handle) && !IsIconic(handle)
+                if (handle != window && IsWindowVisible(handle) && !IsIconic(handle) && !Cloaked(handle)
                     && GetWindowThreadProcessId(handle, out var id) != 0 && id == processId && Bounds(handle) is { Width: > 0, Height: > 0 })
                     found.Add(handle);
                 return true;
@@ -153,16 +153,29 @@ public sealed class WindowRecorder : IEvidenceRecorder
     }
 
     // 見つけてから録画を始めるまでに閉じたウィンドウは録画できないため飛ばす。
+    // 表示された直後は録画を始められないことがあるため、0.5 秒まで試し直す。
     private WindowCapture? Open(IntPtr handle)
     {
-        try { return new WindowCapture(handle, device, Compose); }
-        catch (ArgumentException) when (!IsWindowVisible(handle)) { return null; }
-        catch (ArgumentException e)
+        var watch = Stopwatch.StartNew();
+        while (true)
         {
-            var name = new System.Text.StringBuilder(256);
-            GetClassName(handle, name, name.Capacity);
-            throw new InvalidOperationException($"ウィンドウ（クラス {name}）を録画できません。", e);
+            try { return new WindowCapture(handle, device, Compose); }
+            catch (ArgumentException) when (!IsWindowVisible(handle)) { return null; }
+            catch (ArgumentException e) when (watch.ElapsedMilliseconds >= 500)
+            {
+                var name = new System.Text.StringBuilder(256);
+                GetClassName(handle, name, name.Capacity);
+                throw new InvalidOperationException($"ウィンドウ（クラス {name}、cloaked {Cloaked(handle)}）を録画できません。", e);
+            }
+            catch (ArgumentException) { Thread.Sleep(50); }
         }
+    }
+
+    // DWM が表示していないウィンドウ（別の仮想デスクトップ、表示前のアプリなど）。
+    private static bool Cloaked(IntPtr handle)
+    {
+        const int cloaked = 14;
+        return DwmGetWindowAttribute(handle, cloaked, out int value, sizeof(int)) == 0 && value != 0;
     }
 
     // メインウィンドウの画面に、ほかのウィンドウを背面から順に重ねる。
@@ -379,6 +392,9 @@ public sealed class WindowRecorder : IEvidenceRecorder
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out Rect value, int size);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
 
     [DllImport("user32.dll")]
     private static extern bool IsIconic(IntPtr window);
