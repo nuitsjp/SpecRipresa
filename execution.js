@@ -96,7 +96,17 @@ function prepareNextStep(run, scenario) {
     switch (op.kind) {
       case "ui": return true;
       case "setup": setupData(run, part); break;
-      case "db": updateQuote(run, part); break;
+      case "db": {
+        updateQuote(run, part);
+        const event = run.procedures.at(-1);
+        const checks = checksFor(part, run.mode);
+        if (checks.length && event.status === "ok") {
+          event.checks = checks.map(text => ({ text, verdict: null }));
+          run.pendingDb = event;
+          return true;
+        }
+        break;
+      }
       case "pre":
       case "post": checkCondition(run, scenario, part, op.kind); break;
       case "cleanup":

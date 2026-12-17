@@ -54,6 +54,12 @@
   steps.readComment.from = "myReturned";
   steps.readComment.action = "一覧で「REQ-001」を選び、森 健太の差し戻し理由を読む。";
   delete steps.readComment.script;
-  steps.reinspect.checks = ["再申請後の金額が35,800円と読み取れる。"];
+  // 伴走モードでは、各行の期待値がそのまま判定対象になる。
+  for (const step of Object.values(steps)) step.checks = [step.expected];
+  for (const scenario of scenarios) {
+    for (const item of scenario.flow) {
+      if (item.db) item.checks = ["申請番号と登録した見積金額が期待値に一致する。"];
+    }
+  }
   byId("F-07").outcome = "同じ申請番号が修正後の金額で承認待ち一覧に表示される。";
 }
