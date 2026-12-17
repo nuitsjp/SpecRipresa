@@ -21,11 +21,13 @@ public sealed class ApproveRequest(long amount) : Feature<PurchaseSystem, Reques
         p.SwitchAccount(Sample.Reviewer, s => s.SwitchAccount(Sample.Reviewer));
     }
 
+    // 見積金額は、前の機能から受け取った金額で登録されている必要がある。DB 初期化で単独用の金額に戻ると、ここで止まる。
     protected override Condition<PurchaseSystem, RequestRef> Given() => new(
         "森 健太が承認者メニューを開いており、青木 遥の REQ-001 が承認待ちになっている。", (s, input) => [
             Expect.Equal("画面", "メニュー", s.Screen),
             Expect.Equal("利用者", Sample.Reviewer, s.UserName),
-            Expect.Equal("申請の状態", "承認待ち", s.Db.Status(input.Number))]);
+            Expect.Equal("申請の状態", "承認待ち", s.Db.Status(input.Number)),
+            Expect.Equal("見積金額", input.Amount, s.Db.Quote(input.Number))]);
 
     protected override void Steps(Steps<PurchaseSystem> s)
     {
