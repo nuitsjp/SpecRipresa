@@ -150,21 +150,13 @@ internal sealed class Studio<TSystem>(string title, List<ScenarioPlan<TSystem>> 
         finally { lock (gate) if (waiting?.Answer == answer) waiting = null; }
     }
 
+    // 一覧に自動合格の件数や目視判定の内訳を出すため、記録をそのまま返す。
     private IResult History()
     {
-        var items = new List<JsonNode>();
-        foreach (var file in Directory.EnumerateFiles(runs, "record.json", SearchOption.AllDirectories))
-        {
-            var node = JsonNode.Parse(File.ReadAllText(file))!;
-            items.Add(new JsonObject
-            {
-                ["id"] = node["id"]?.GetValue<string>(), ["scenario"] = node["scenario"]?.GetValue<string>(),
-                ["title"] = node["title"]?.GetValue<string>(), ["mode"] = node["mode"]?.GetValue<string>(),
-                ["status"] = node["status"]?.GetValue<string>(), ["startedAt"] = node["startedAt"]?.GetValue<string>(),
-                ["finishedAt"] = node["finishedAt"]?.GetValue<string>()
-            });
-        }
-        return Json(items.OrderByDescending(n => n["id"]!.GetValue<string>(), StringComparer.Ordinal));
+        var items = Directory.EnumerateFiles(runs, "record.json", SearchOption.AllDirectories)
+            .Select(file => JsonNode.Parse(File.ReadAllText(file))!)
+            .OrderByDescending(n => n["id"]!.GetValue<string>(), StringComparer.Ordinal);
+        return Json(items);
     }
 
     private static IResult Snapshot(RunRecord record)
