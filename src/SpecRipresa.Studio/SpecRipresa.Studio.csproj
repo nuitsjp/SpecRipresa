@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <Description>テスト仕様書を閲覧・実行するローカル Web サーバー（Studio）とコマンドライン。テストプロジェクトの Main から SpecRipresaHost.Run を呼ぶ。</Description>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>SpecRipresa</RootNamespace>
   </PropertyGroup>
@@ -7,7 +8,9 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\SpecRipresa.Core\SpecRipresa.Core.csproj" />
     <ProjectReference Include="..\SpecRipresa.Runner\SpecRipresa.Runner.csproj" />
-    <!-- テストプロジェクトの出力フォルダーにもコピーされ、Studio が配信する。 -->
-    <Content Include="wwwroot\**" Link="SpecRipresaStudio\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- ブラウザー UI は DLL に埋め込んで配信する。パッケージで配布しても追加のファイルが要らない。 -->
+    <EmbeddedResource Include="wwwroot\**" LogicalName="SpecRipresa.Studio.wwwroot.%(Filename)%(Extension)" />
+    <!-- 実行設定の保存先を、パッケージを参照したテストプロジェクトに埋め込む。 -->
+    <None Include="build\SpecRipresa.Studio.targets" Pack="true" PackagePath="build\" />
   </ItemGroup>
 </Project>

@@ -56,7 +56,7 @@ public abstract class Feature<TSystem, TInput, TOutput> : IScenario<TSystem>
 
     /// <summary>単独実行の定義。事前処理と事後処理をすべて行い、DB 照合も行う。</summary>
     public ScenarioPlan<TSystem> Describe() => new(Id, Title, Path, Goal, null, null,
-        [new CallPlan<TSystem>(Plan(), SpecRipresa.Prepare.All, Cleanup: true, VerifyDatabase: true, null, () => StandaloneInput, [], new())]);
+        [new CallPlan<TSystem>(Plan(), CallSettings.All, VerifyDatabase: true, null, () => StandaloneInput, [], new())]);
 }
 
 /// <summary>
@@ -89,8 +89,20 @@ public interface IScenario<TSystem>
     ScenarioPlan<TSystem> Describe();
 }
 
-/// <summary>呼び出しごとの事前処理。All は DB 初期化とアカウント切り替え、AccountOnly はアカウント切り替えだけを行う。</summary>
+/// <summary>呼び出しごとの事前処理の既定値。All は DB 初期化とアカウント切り替え、AccountOnly はアカウント切り替えだけを行う。</summary>
 public enum Prepare { All, AccountOnly, None }
+
+/// <summary>
+/// 呼び出しの実行設定。Initialize は DB 初期化など、Account はアカウント切り替え、Cleanup は事後処理を行うか。
+/// 既定値は C# の定義で決め、Studio で変えた値は specripresa.settings.json に保存する。
+/// </summary>
+public sealed record CallSettings(bool Initialize, bool Account, bool Cleanup)
+{
+    public static readonly CallSettings All = new(true, true, true);
+
+    public static CallSettings From(Prepare prepare, bool cleanup) =>
+        new(prepare == Prepare.All, prepare != Prepare.None, cleanup);
+}
 
 public sealed class Flow<TSystem>
 {
@@ -101,9 +113,12 @@ public sealed class Flow<TSystem>
     public Call<TOutput> Call<TOutput>(Feature<TSystem, None, TOutput> feature, Prepare prepare, bool cleanup) =>
         Add<TOutput>(feature.Plan(), prepare, cleanup, null, () => None.Value);
 
-    /// <summary>機能を呼び出す。input は仕様書に表示する文、value は前の呼び出しの出力から入力を作る処理で、呼び出しの直前に評価する。</summary>
+    /// <summary>
+    /// 機能を呼び出す。input は仕様書に表示する引き継ぎの説明（引き継がないときは null）、
+    /// value は入力を作る処理で、呼び出しの直前に評価する。
+    /// </summary>
     public Call<TOutput> Call<TInput, TOutput>(Feature<TSystem, TInput, TOutput> feature, Prepare prepare, bool cleanup,
-        string input, Func<TInput> value) =>
+        string? input, Func<TInput> value) =>
         Add<TOutput>(feature.Plan(), prepare, cleanup, input, () => value());
 
     /// <summary>次の呼び出しの前に行う準備。番号を付けず、判定もしない。</summary>
@@ -112,7 +127,7 @@ public sealed class Flow<TSystem>
     private Call<TOutput> Add<TOutput>(FeaturePlan<TSystem> feature, Prepare prepare, bool cleanup, string? input, Func<object?> value)
     {
         var output = new OutputSlot();
-        Calls.Add(new(feature, prepare, cleanup, VerifyDatabase: false, input, value, setups, output));
+        Calls.Add(new(feature, CallSettings.From(prepare, cleanup), VerifyDatabase: false, input, value, setups, output));
         setups = [];
         return new Call<TOutput>(feature.Id, output);
     }
@@ -142,16 +157,26 @@ public sealed class OutputSlot
 /// <summary>実行と仕様書の表示に使う、型引数を TSystem だけにした定義。Given・Then は業務でだけ持つ。</summary>
 public sealed record ScenarioPlan<TSystem>(
     string Id, string Title, string[] Path, string Goal, string? Given, string? Then,
-    IReadOnlyList<CallPlan<TSystem>> Calls);
+    IReadOnlyList<CallPlan<TSystem>> Calls)
+{
+    /// <summary>呼び出しごとの実行設定を置き換えた定義。settings が null なら C# の定義どおり。</summary>
+    public ScenarioPlan<TSystem> With(IReadOnlyList<CallSettings>? settings)
+    {
+        if (settings == null) return this;
+        if (settings.Count != Calls.Count)
+            throw new InvalidOperationException($"{Id} の実行設定は呼び出し {settings.Count} 件分ですが、定義は {Calls.Count} 件です。");
+        return this with { Calls = [.. Calls.Select((c, i) => c with { Settings = settings[i] })] };
+    }
+}
 
 /// <summary>機能の呼び出し。単独実行は呼び出し1件の業務として扱う。</summary>
 public sealed record CallPlan<TSystem>(
-    FeaturePlan<TSystem> Feature, Prepare Prepare, bool Cleanup, bool VerifyDatabase,
+    FeaturePlan<TSystem> Feature, CallSettings Settings, bool VerifyDatabase,
     string? Input, Func<object?> Value, IReadOnlyList<Setup<TSystem>> Setups, OutputSlot Output)
 {
-    /// <summary>事前処理を実行するか。DB 初期化などはすべて行う場合だけ、アカウント切り替えは AccountOnly でも行う。</summary>
+    /// <summary>事前処理を実行するか。アカウント切り替えは Account、それ以外（DB 初期化など）は Initialize に従う。</summary>
     public bool Enabled(Preparation<TSystem> preparation) =>
-        Prepare == Prepare.All || Prepare == Prepare.AccountOnly && preparation.Kind == "account";
+        preparation.Kind == "account" ? Settings.Account : Settings.Initialize;
 }
 
 public sealed record FeaturePlan<TSystem>(

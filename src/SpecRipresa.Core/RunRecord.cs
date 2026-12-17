@@ -54,6 +54,9 @@ public sealed class CallRecord
     public required string Title { get; init; }
     public required string[] Path { get; init; }
 
+    /// <summary>この呼び出しに使う実行設定。</summary>
+    public required CallSettings Settings { get; init; }
+
     /// <summary>前の機能から引き継ぐ値の説明と、実行時の値。</summary>
     public string? InputText { get; init; }
     public object? Input { get; set; }
@@ -79,7 +82,7 @@ public sealed class CallRecord
         var verified = call.VerifyDatabase ? feature.Steps.FirstOrDefault(s => s.Database != null) : null;
         return new()
         {
-            Scenario = feature.Id, Title = feature.Title, Path = feature.Path, InputText = call.Input,
+            Scenario = feature.Id, Title = feature.Title, Path = feature.Path, InputText = call.Input, Settings = call.Settings,
             Setups = [.. call.Setups.Select(s => new ProcedureRecord("prepare", s.Title) { Expected = s.Expected })],
             Before =
             [
@@ -92,7 +95,7 @@ public sealed class CallRecord
             After =
             [
                 new("then", feature.Then.Text),
-                .. feature.Cleanups.Select(p => new ProcedureRecord(p.Kind, p.Title) { Enabled = call.Cleanup })
+                .. feature.Cleanups.Select(p => new ProcedureRecord(p.Kind, p.Title) { Enabled = call.Settings.Cleanup })
             ]
         };
     }

@@ -175,7 +175,7 @@ public static class Runner
             var output = feature.Output(system);
             call.Output.Set(output);
             Update(() => { if (output is not None) r.Output = output; r.End = recorder!.Seconds; });
-            if (call.Cleanup && !Cleanup(index))
+            if (call.Settings.Cleanup && !Cleanup(index))
                 throw new StopRun($"{name}事後処理を実行できませんでした。", infrastructure: true);
             Update(() => r.Status = Passed(r) ? "ok" : "ng");
         }
@@ -224,7 +224,7 @@ public static class Runner
             if (started)
             {
                 for (int i = current; i < plan.Calls.Count; i++)
-                    if (plan.Calls[i].Cleanup && !cleaned[i] && !Cleanup(i)) error = true;
+                    if (plan.Calls[i].Settings.Cleanup && !cleaned[i] && !Cleanup(i)) error = true;
             }
         }
         recorder?.Stop();
