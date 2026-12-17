@@ -2,7 +2,7 @@
 
 **テスト手順を読みながら、動く画面を見て、判断が必要なところで一緒に確かめる。**
 
-SpecRipresa（スペックリプレーザ）は、WPF アプリのテスト仕様書を自動モードと伴走モードで実行し、失敗した箇所を画面・動画・取得値から調べるためのツールです。現在は備品購入申請を題材にした**操作モック**の段階です。モックは収録済みの画像・動画と模擬データで動作し、実際の WPF アプリの操作、DB への接続、実行時の録画は行いません。実装までの計画は [Issue #1](https://github.com/nuitsjp/SpecRipresa/issues/1) にあります。
+SpecRipresa（スペックリプレーザ）は、WPF アプリのテスト仕様書を自動モードと伴走モードで実行し、失敗した箇所を画面・動画・取得値から調べるためのツールです。備品購入申請を題材に、ブラウザーだけで動く**操作モック**（全10シナリオ）と、実際の WPF アプリを操作・録画する**実装**（現在は F-01 のみ）があります。モックは収録済みの画像・動画と模擬データで動作します。実装までの計画は [Issue #1](https://github.com/nuitsjp/SpecRipresa/issues/1) にあります。
 
 **[ブラウザーでモックを開く](https://nuitsjp.github.io/SpecRipresa/index.html)**　·　[テスト仕様書を読む](docs/purchase.md)　·　[サンプル一式をダウンロード](https://github.com/nuitsjp/SpecRipresa/archive/refs/heads/main.zip)　·　[WPF サンプルのコード](samples/PurchaseApp)
 
@@ -92,6 +92,47 @@ SpecRipresa（スペックリプレーザ）は、WPF アプリのテスト仕�
 - 履歴を開いても、仕様書の実行モードの選択は変わりません。「再実行」は記録時のモード、実行設定、グループを使い、判定はやり直します。
 - 分類、グループ、実行設定、実行履歴はそのブラウザーのローカルストレージに保存します。配布ファイルや過去の実行結果は書き換わりません。
 
+## 実アプリで F-01 を実行する
+
+[samples/PurchaseTests](samples/PurchaseTests) は C# で書いた F-01 のテスト仕様書です。この実行ファイルが、ブラウザーで閲覧・実行する Studio と、コマンドラインの無人実行を兼ねます。Windows 11 22H2 以降、.NET 10 SDK、PATH 上の FFmpeg が必要です。リポジトリのルートで実行します。
+
+```powershell
+dotnet run --project samples/PurchaseTests -c Release              # Studio を起動し、ブラウザーで http://127.0.0.1:5280/ を開く
+dotnet run --project samples/PurchaseTests -c Release -- run F-01  # 自動モードで無人実行する。終了コードは 0 合格、1 不合格、2 中断・エラー
+```
+
+1. Studio で「実行」を押すと、PurchaseApp を起動し、DB の初期化、利用者の切り替え、前提条件の確認、手順1〜7、申請後の DB 照合、事後条件、データの削除を順に行います。
+2. 「伴走モード」では手順ごとと DB 照合で止まります。プレビューで操作後の画面と取得値を確かめ、「合格」か「不合格」を押します。判定を待つ間は録画を止めるため、待ち時間は動画に入りません。「停止」を押すと中断し、データの削除だけを行ってアプリを終了します。
+
+![伴走モードで手順1の判定を待っている画面。右に操作後の画面と取得値が表示される](docs/run-guided.png)
+
+3. 記録はカレントフォルダーの `runs/<開始日時>-F-01/` に保存し、「実行履歴」から開けます。全件合格した実行は `record.json` だけを残し、それ以外は手順ごとの操作前後の画像と、実行済み区間の動画（`F-01.webm`）を残します。
+
+![伴走モードで手順3を不合格と判定した記録。判定コメントと操作後の画面が表示される](docs/run-history.png)
+
+不合格の例は、PurchaseApp の不具合を再現する環境変数を設定してから Studio かコマンドを起動すると作れます。申請の状態が「下書き」のまま DB に保存され、DB 照合で不合格になります。
+
+```powershell
+$env:PURCHASEAPP_DEFECT = 'status'
+dotnet run --project samples/PurchaseTests -c Release -- run F-01
+Remove-Item Env:PURCHASEAPP_DEFECT
+```
+
+![DB 照合で購入申請の状態が期待値「承認待ち」と異なり「下書き」になっている記録](docs/run-db-diff.png)
+
+[.github/workflows/f01.yml](.github/workflows/f01.yml) は、GitHub Actions の Windows ランナーで正常例と不具合の例を無人実行し、終了コードと残った証跡を確かめます。
+
+| プロジェクト | 役割 |
+| --- | --- |
+| [src/SpecRipresa.Core](src/SpecRipresa.Core) | シナリオの定義（`Feature`）、取得値（`Expect`）、DB 照合の比較、実行記録、拡張用インターフェース |
+| [src/SpecRipresa.Runner](src/SpecRipresa.Runner) | 事前処理から事後処理までの実行、伴走モードの判定待ち、証跡の保存と削除 |
+| [src/SpecRipresa.Wpf.Friendly](src/SpecRipresa.Wpf.Friendly) | Friendly による起動・接続と、.NET 9 以降で必要な MessagePack のシリアライザー |
+| [src/SpecRipresa.Capture](src/SpecRipresa.Capture) | Windows Graphics Capture による録画と画像の保存。FFmpeg で動画を書き出す |
+| [src/SpecRipresa.Studio](src/SpecRipresa.Studio) | ローカル Web サーバーとブラウザー UI、コマンドライン |
+| [samples/PurchaseTests](samples/PurchaseTests) | 備品購入申請のシステムクラス（画面操作と DB 操作）と F-01 の定義 |
+
+業務シナリオ（B-01）と F-02〜F-08 は、フェーズ5・6で実装します。録画について確認できていない点は [#3](https://github.com/nuitsjp/SpecRipresa/issues/3)〜[#5](https://github.com/nuitsjp/SpecRipresa/issues/5) にあります。
+
 ## モックで再現できる範囲と実装が必要な機能
 
 | 項目 | モックでの扱い | 実装で必要なこと |
@@ -103,7 +144,7 @@ SpecRipresa（スペックリプレーザ）は、WPF アプリのテスト仕�
 | 実行と保存 | ブラウザーだけで動き、設定と履歴はローカルストレージに保存します。 | ブラウザーから実アプリの実行を指示する。CLI と Windows 上の CI で無人実行する。 |
 | テスト定義 | JavaScript のサンプル定義（`mock/specification.js`、`mock/navigation.js`）です。 | C# でテストを定義し、仕様書の表示と両モードの実行で共有する。 |
 
-[WPF サンプル](samples/PurchaseApp)は申請・承認・差し戻し・再申請を操作できる単一画面のアプリです。モックにあるメニュー、申請一覧、承認待ち一覧、申請状況照会（F-08）の画面と DB はまだありません。
+F-01 については、上の表の「実装で必要なこと」を [実アプリで F-01 を実行する](#実アプリで-f-01-を実行する) で実現しました。[WPF サンプル](samples/PurchaseApp)には、メニュー、自分の申請の一覧、SQLite の DB を追加しています。承認待ち一覧と申請状況照会（F-08）の画面はまだありません。
 
 ## 設計上の決定事項
 
@@ -119,7 +160,7 @@ SpecRipresa（スペックリプレーザ）は、WPF アプリのテスト仕�
 | PurchaseApp の DB | SQLite |
 | 対象 | .NET 10、x64 |
 
-メニュー、一覧、呼び出し区間の画像・動画を作る手順はリポジトリにありません。`node tools/sample.mjs --verify` が WPF で再生できるのは、メニューと一覧を加える前の単一画面の遷移だけです。モック素材は実行時の録画で置き換える前提とし、生成手順は整備しません。
+モックのメニュー、一覧、呼び出し区間の画像・動画を作る手順はリポジトリにありません。`node tools/sample.mjs --verify` が WPF で再生できるのは、申請画面（`PurchaseView`）単体の遷移だけです。モック素材は実行時の録画で置き換える前提とし、生成手順は整備しません。
 
 ## モックのファイル構成
 
@@ -141,7 +182,7 @@ Windows と .NET 10 SDK を使います。リポジトリのルートで実行�
 dotnet run --project samples/PurchaseApp
 ```
 
-申請後、右上のボタンで承認者に切り替えられます。申請はメモリ上の 1 件だけで、アプリを終了すると消えます。
+メニューから「自分の申請」と「新規申請」を開けます。申請は実行ファイルと同じフォルダーの `purchase.db`（SQLite）に保存します。`--db <ファイル>` で保存先を変えられます。メニュー右上のボタンで承認者に切り替えられますが、承認者の画面はまだありません。
 
 ## 仕様と画面を検証する
 

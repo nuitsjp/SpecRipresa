@@ -49,27 +49,31 @@ return await SpecRipresaHost.Run(args, new PurchaseSystemFactory());
 ### システムクラス
 
 ```csharp
-// 製品固有。画面操作は Friendly、DB 操作は製品の既存処理で実装する。
-public sealed class PurchaseSystem(WindowsAppFriend app, PurchaseDatabase db)
+// 製品固有。画面操作は Friendly、DB 操作は製品の既存処理で実装する（samples/PurchaseTests/PurchaseSystem.cs）。
+public sealed class PurchaseSystem(FriendlyApp app, PurchaseDatabase db)
 {
-    public MenuPage Menu => new(app);
-    public RequestListPage MyRequests => new(app);
-    public RequestPage Request => new(app);
-    public ApprovalListPage Inbox => new(app);
+    public MenuPage Menu => new(this);
+    public RequestListPage MyRequests => new(this);
+    public RequestPage Request => new(this);
     public PurchaseDatabase Db => db;
-
-    public Task SwitchAccount(Account account) => Menu.SwitchTo(account);
+    public string Screen => (string)Page.Heading.Text;     // 画面の見出し
+    public string UserName => (string)Shell.Person.Text;
+    public void SwitchAccount(string person);              // メニューの「承認者に切替」などを押す
 }
 
 public sealed class PurchaseSystemFactory : ISystemFactory<PurchaseSystem>
 {
-    public Task<PurchaseSystem> StartAsync(RunContext context);   // アプリ起動と DB 接続
-    public IntPtr MainWindow(PurchaseSystem system);              // 録画対象のウィンドウ
-    public ValueTask StopAsync(PurchaseSystem system);            // アプリ終了
+    public PurchaseSystem Start();                                          // アプリ起動と DB 接続
+    public IEvidenceRecorder Record(PurchaseSystem system, string directory); // 録画の方法（通常は WindowRecorder）
+    public void Stop(PurchaseSystem system);                                // アプリ終了
 }
 ```
 
+Friendly の呼び出しは同期的なため、`ISystemFactory` と各処理は同期メソッドにしました（フェーズ4で変更）。録画対象のウィンドウを返す代わりに、録画そのものを製品側で選べるようにしています。
+
 ## F-01 の定義例
+
+全文は [samples/PurchaseTests/SubmitNewRequest.cs](../samples/PurchaseTests/SubmitNewRequest.cs) にあります。
 
 ```csharp
 public sealed class SubmitNewRequest : Feature<PurchaseSystem, None, RequestOutput>
@@ -81,27 +85,27 @@ public sealed class SubmitNewRequest : Feature<PurchaseSystem, None, RequestOutp
 
     protected override void Prepare(Preparations<PurchaseSystem> p)
     {
-        p.InitializeDatabase(s => s.Db.Reset(Seeds.Empty));
-        p.SwitchAccount(Accounts.Applicant);           // 「青木 遥に切り替える」と表示する
+        p.InitializeDatabase(s => s.Db.Clear());
+        p.SwitchAccount(Sample.Applicant, s => s.SwitchAccount(Sample.Applicant));   // 「青木 遥に切り替える」と表示する
     }
 
-    protected override void Given(Conditions<PurchaseSystem, None> c) =>
-        c.Check("青木 遥が申請者メニューを開いている。", (s, _) => [
-            Expect.Equal("画面", "メニュー", s.Menu.Title),
-            Expect.Equal("利用者", "青木 遥", s.Menu.UserName)]);
+    protected override Condition<PurchaseSystem, None> Given() => new("青木 遥が申請者メニューを開いている。", (s, _) => [
+        Expect.Equal("画面", "メニュー", s.Screen),
+        Expect.Equal("利用者", Sample.Applicant, s.UserName)]);
 
-    protected override void Steps(Steps<PurchaseSystem, None> s)
+    protected override void Steps(Steps<PurchaseSystem> s)
     {
         s.Step("自分の申請を開く", "メニューで「自分の申請」を選ぶ。")
-         .Do(x => x.Menu.Open("自分の申請"))
+         .Do(x => x.Menu.OpenMine())
          .Expect("青木 遥の申請一覧に「＋ 新規申請」が表示される。", x => [
+             Expect.Equal("画面", "自分の申請", x.Screen),
              Expect.True("新規申請ボタン", x.MyRequests.CanCreate)]);
-        s.Step("新規申請を開く", "「自分の申請」で「＋ 新規申請」を押す。") /* 略 */;
+        /* 新規申請を開く */
 
         s.Group("申請内容を入力する", g =>
         {
             g.Step("品名を入力する", Sample.Item)
-             .Do(x => x.Request.Item.Enter(Sample.Item))
+             .Do(x => x.Request.Item.EmulateChangeText(Sample.Item))
              .Expect($"品名に「{Sample.Item}」と表示される。", x => [Expect.Equal("品名", Sample.Item, x.Request.Item.Text)]);
             /* 金額、購入理由 */
         });
@@ -110,25 +114,27 @@ public sealed class SubmitNewRequest : Feature<PurchaseSystem, None, RequestOutp
             g.Step("「申請する」を押す", "申請者　青木 遥")
              .Do(x => x.Request.Submit())
              .Expect("申請番号 REQ-001 が発行され、状態が「承認待ち」に変わる。", x => [
-                 Expect.Equal("状態", "承認待ち", x.Request.Status),
-                 Expect.Equal("申請番号", "REQ-001", x.Request.Number)])
-             .VerifyDatabase("申請", (x, _) => x.Db.Snapshot(x.Request.Number), (x, _) => Expected.Submitted(x.Request.Number)));
+                 Expect.Equal("申請番号", "REQ-001", x.Request.Number),
+                 Expect.Equal("状態", "承認待ち", x.Request.Status)])
+             .VerifyDatabase("申請後のDB照合", PurchaseDatabase.Registration,
+                 x => x.Db.Snapshot(x.Request.Number), _ => Expected.Submitted("REQ-001")));
 
         s.Step("メニューに戻る", "画面右上の「メニュー」を押す。") /* 略 */;
     }
 
-    protected override RequestOutput Then(Conditions<PurchaseSystem, None> c) =>
-        c.Output("申請番号 REQ-001 が発行される。", (s, _) => new RequestOutput(s.Db.LatestNumber(), Sample.Amount));
+    protected override Outcome<PurchaseSystem, None, RequestOutput> Then() => new("申請番号 REQ-001 が発行される。",
+        (s, _) => [Expect.Equal("最新の申請番号", "REQ-001", s.Db.LatestNumber())],
+        (s, _) => new RequestOutput(s.Db.LatestNumber()!, Sample.Amount));
 
-    protected override void Cleanup(Preparations<PurchaseSystem> p) =>
-        p.Run("申請と見積書を削除する", s => s.Db.DeleteRequests());
+    protected override void Cleanup(Preparations<PurchaseSystem> p) => p.Run("申請と見積書を削除する", s => s.Db.Clear());
 }
 ```
 
-- 定義を読み込むとき、`Steps` などを「記述モード」で呼び、文言とグループだけを集めて仕様書を表示します。`Do` と `Expect` のラムダは実行時にだけ呼びます。
+- `Describe()` で定義を読み込むと、文言・グループと処理（ラムダ）を集めた `ScenarioPlan` ができます。ラムダは実行時にだけ呼びます。仕様書の表示には、この定義から作った未実行の実行記録を使います。
 - `Expect` は名前・期待値・実際の値の組を返します。この組がそのまま取得値として履歴に残り、不合格の理由（期待値と実際の差）になります。
 - 伴走モードでは、各手順の期待値の文言1件を判定対象にします。目視専用の観点は手順に追加しません（決定事項の4）。
-- `VerifyDatabase` の期待行は C# で明示します（例は [付録](#付録db-照合の期待値) ）。比較と差分の分類（値の相違・不足行・余分な行）は Core が行います。
+- `VerifyDatabase` には照合するテーブルと列（`TableSchema`。表示名を含む）と、実際の値・期待値を返す処理を渡します。期待行は C# で明示します（例は [付録](#付録db-照合の期待値)）。比較と差分の分類（値の相違・不足行・余分な行）は Core が行います。
+- 手順の入力（前の機能の出力）を使う `Do`・`Expect` は、業務の実装（フェーズ5）で追加します。
 
 ## B-01 の定義例
 
@@ -168,6 +174,8 @@ public sealed class ApplyToApproval : Business<PurchaseSystem>
 | 5 | DB 照合（単独実行で、宣言した手順の直後のみ） | 自動・伴走 | 差分があれば判定にかかわらず不合格で停止 |
 | 6 | 事後条件の確認と出力の確定 | 自動 | 不合格で停止 |
 | 7 | 事後処理（設定で省略可） | なし | 実行エラーとして記録し、残りの後処理は続ける |
+
+実行の結果は「合格」「不合格」「中断」「エラー」のいずれかです。アプリの起動や事前処理・事後処理ができなかった場合を「エラー」とし、テスト対象の不具合（不合格）と区別します。コマンドラインの終了コードは、合格が 0、不合格が 1、中断とエラーが 2 です。
 
 業務の準備（見積金額の登録など）は、指定した呼び出しの間で実行し、前の機能の出力が見つからなければ停止します。
 
