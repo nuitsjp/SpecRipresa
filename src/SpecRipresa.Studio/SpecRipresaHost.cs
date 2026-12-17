@@ -6,8 +6,10 @@ namespace SpecRipresa;
 /// <summary>
 /// テストプロジェクトの Main から呼ぶ。実行ファイルと同じアセンブリのシナリオを読み込む。
 ///   引数なし            : Studio のウィンドウを開く
-///   run &lt;ID&gt; [--mode auto] : 無人実行する。終了コードは 0（合格）、1（不合格）、2（中断・実行エラー）
-/// どちらも specripresa.settings.json の分類、グループ、実行設定を使う。
+///   run &lt;ID&gt; [--mode auto] [--keep-evidence] : 無人実行する。終了コードは 0（合格）、1（不合格）、2（中断・実行エラー）。
+///                         --keep-evidence を付けると、合格した呼び出しの画像と動画も残す
+///   project &lt;ファイル&gt;   : Studio が表示する仕様書（分類、手順、実行設定と、それぞれの既定値）を JSON で書き出す
+/// いずれも specripresa.settings.json の分類、グループ、実行設定を使う。
 /// 実行記録はカレントフォルダーの runs に保存する。
 /// </summary>
 public static class SpecRipresaHost
@@ -42,12 +44,18 @@ public static class SpecRipresaHost
             }
             var plan = settings.Apply(found);
             var record = Runner.Create(plan, mode, runs);
-            Runner.Run(record, plan, factory, Path.Combine(runs, record.Id!), null, CancellationToken.None);
+            Runner.Run(record, plan, factory, Path.Combine(runs, record.Id!), null, CancellationToken.None,
+                keepEvidence: args.Contains("--keep-evidence"));
             Report(record);
             return record.Status switch { "合格" => 0, "不合格" => 1, _ => 2 };
         }
 
         var studio = new Studio<TSystem>(title, plans, settings, factory, runs);
+        if (args is ["project", var file])
+        {
+            File.WriteAllText(file, studio.Handle("GET", "project", null).Text);
+            return 0;
+        }
         Directory.CreateDirectory(runs);
         HideOwnConsole();
         // WPF のウィンドウは STA のスレッドで動かす。テストプロジェクトの Main は STA とは限らない。
