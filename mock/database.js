@@ -11,7 +11,7 @@ const registrationTables = [
   } }
 ];
 
-function registrationRows(number, screen, action) {
+function registrationRows(number, screen, action, draftAmount) {
   const applicant = "青木 遥", reviewer = "森 健太";
   const amount = Number(screen.amount);
   const initial = action === "再申請" ? 38500 : amount;
@@ -21,7 +21,7 @@ function registrationRows(number, screen, action) {
     Reviewer: decided ? reviewer : null, Reason: screen.comment || null
   };
   const history = {
-    1: { Action: "下書き作成", Actor: applicant, Status: "下書き", Amount: initial },
+    1: { Action: "下書き作成", Actor: applicant, Status: "下書き", Amount: draftAmount ?? initial },
     2: { Action: "申請", Actor: applicant, Status: "承認待ち", Amount: initial }
   };
   const notices = {
@@ -43,9 +43,11 @@ function registrationRows(number, screen, action) {
 // 期待値は仕様の到達状態、模擬DBの値は対象操作の取得結果から別々に組み立てる。
 function compareRegistration(scenario, observation, example) {
   const { key, action } = scenario.verification;
-  const expected = registrationRows("REQ-001", sample.views[sample.steps[key].to], action);
+  const draft = sample.views[scenario.setup.view];
+  const draftAmount = draft.status === "下書き" && draft.amount ? Number(draft.amount) : null;
+  const expected = registrationRows("REQ-001", sample.views[sample.steps[key].to], action, draftAmount);
   const number = observation.number.replace("申請番号　", "");
-  const actual = registrationRows(number, observation.after, action);
+  const actual = registrationRows(number, observation.after, action, draftAmount);
   if (example === "diff") {
     const request = actual.PurchaseRequest[number];
     request.Status = action === "申請" ? "下書き" : action === "再申請" ? "差し戻し" : "承認待ち";

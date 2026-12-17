@@ -6,9 +6,10 @@ function openDialog(title, content, style = "") {
 }
 
 function info() {
-  const descriptions = sample.groups.filter(group => group.path.every((v, i) => scenario.path[i] === v));
+  const path = run?.path ?? groupsFor(layout, scenario.id);
+  const descriptions = sample.groups.filter(group => group.path.every((v, i) => path[i]?.value === v));
   openDialog(scenario.id + "　" + scenario.title, `<div class="dialog-body spec-sheet">
-    <p>${(run?.path ?? groupsFor(layout, scenario.id)).map(f => escapeText(f.name) + "　" + escapeText(f.value)).join(" ／ ")}</p>
+    ${path.length ? `<p>${path.map(f => escapeText(f.name) + "　" + escapeText(f.value)).join(" ／ ")}</p>` : ""}
     ${descriptions.map(group => `<h3>${group.path.at(-1)}</h3><p>${group.description}</p>`).join("")}
     <dl><dt>目的</dt><dd>${scenario.goal}</dd><dt>前提</dt><dd>${scenario.given}</dd>
     <dt>終了時</dt><dd>${scenario.outcome}</dd></dl>
@@ -19,25 +20,19 @@ function info() {
 
 function help() {
   openDialog("SpecRipresa の使い方", `<div class="dialog-body guide">
-    <p>備品購入申請を題材にした、テスト仕様書の操作モックです。実際の申請や決裁は行いません。</p>
-    <h3>${icon("book")}仕様を読む</h3>
-    <p>機能シナリオでは、メニューから対象画面を開き、最後にメニューへ戻る操作も確認します。テスト手順は番号、操作、期待値、結果の順に並びます。行を押すと操作前後の画像や動画が切り替わります。「仕様の詳細」では前提から終了時の状態まで読めます。</p>
-    <h3>${icon("route")}実行設定を確認する</h3>
-    <p>「実行設定」で、呼び出すシナリオや合間のDB処理、引き継ぐ申請番号と金額を確認できます。単独実行ではDBを初期化し、利用者を切り替えてからメニューを開きます。業務の「実行設定」では呼び出しごとに事前準備と事後処理を選びます。DB初期化を省略すると申請と見積書が、切り替えを省略すると現在の利用者が引き継がれます。外部のDBには接続しません。</p>
-    <p>前提条件と事後条件は呼び出し先でも確認します。条件が満たされない場合は後続に進まず、終了時の処理を行います。実行後は「処理記録」で結果を確認できます。</p>
-    <h3>${icon("database")}登録結果を確認する</h3>
-    <p>機能を単独で実行すると、登録直後に購入申請、処理履歴、通知履歴を自動照合します。手順表の「比較例を見る」で「一致例」「差分例」を選び、実行して試せます。差分は値が異なる列ごとに1件、過不足は行ごとに1件です。伴走モードでは照合結果を表示して停止します。差分がある場合、目視判定にかかわらずテストは不合格となり、残りの手順を実行せずに後片付けを行います。</p>
-    <p>業務シナリオでは次の担当者が一覧や詳細で結果を確認します。見積書の登録はデータ準備として自動で行い、判定を待ちません。</p>
-    <h3>${icon("layers")}手順をまとめる</h3>
-    <p>「グループ編集」で名前と開始・終了の番号を指定します。グループは1段階で、解除しても手順は残ります。変更はこのブラウザーに保存され、過去の実行履歴には影響しません。</p>
-    <h3>${icon("people")}テストを実行する</h3>
-    <p>自動モードでは人の判定を待たず、画面の値と実行条件から合否を確定します。</p>
-    <p>伴走モードではテスト本体とDB照合で止まります。事前準備と事後処理は判定せずに進みます。必要なら先にコメントを入力してください。結果欄で「合格」か「不合格」を選ぶと判定を記録し、次の行に進みます。</p>
-    <p>どちらのモードも、事前に用意した動画と画面の値を使います。メニューと一覧はモック用の画面です。下の再生ボタンだけでは判定や履歴は残りません。</p>
-    <h3>${icon("history")}結果を見直す</h3>
-    <p>実行履歴から記録を選び、判定とコメントを見直せます。画像と動画はエラーが発生したシナリオだけに残ります。「結果を保存」で記録を JSON 形式で保存できます。</p>
-    <h3>${icon("tune")}分類を変える</h3>
-    <p>「分類設定」で階層の追加・削除・並べ替えができます。分類と履歴はこのブラウザー内に保存し、外部へ送信しません。</p>
+    <p>備品購入申請の操作モックです。用意した画面・動画と模擬データを使い、実際の申請やDB更新は行いません。</p>
+    <h3>${icon("book")}仕様とプレビュー</h3>
+    <p>手順を選ぶと操作前後の画面と動画を確認できます。再生だけでは履歴は残りません。タイトル横の情報アイコンで目的や前提条件を開けます。</p>
+    <h3>${icon("play")}実行と判定</h3>
+    <p>自動モードでは画面の値と実行条件を照合します。伴走モードでは各手順とDB照合で止まります。コメントは判定前に入力します。合格か不合格を選ぶと次へ進みます。</p>
+    <h3>${icon("route")}実行設定</h3>
+    <p>業務では、機能ごとにDB初期化、アカウント切り替え、データ削除を選べます。準備と後処理は判定を待ちません。前提・事後条件が合わない場合は後続の処理を止めます。</p>
+    <h3>${icon("database")}DB照合</h3>
+    <p>登録を伴う機能の単独実行では、DB照合の行から一致例か差分例を選べます。値の相違は列ごと、過不足は行ごとに数えます。差分があれば目視判定にかかわらず不合格で終了します。業務では後続の画面で登録結果を確認します。</p>
+    <h3>${icon("history")}実行履歴</h3>
+    <p>結果欄から取得値と判定を確認できます。画像と動画を残すのはエラーが発生したシナリオだけです。再実行には記録したモードと実行設定を使います。目視判定は改めて行います。</p>
+    <h3>${icon("layers")}分類とグループ</h3>
+    <p>分類設定で階層を変更できます。手順表のグループ編集で同じ機能の連続した手順をまとめられます。業務で個別に編集するまでは機能側のグループを使います。設定と履歴はこのブラウザーに保存します。</p>
   </div>`);
 }
 
@@ -53,7 +48,7 @@ function editGroups(groups) {
   openDialog("手順のグループ編集", `<form id="groupForm">
     <div class="dialog-body">
       <h3>${scenario.id}　${scenario.title}</h3>
-      <p>連続する手順を1段階でまとめます。同じ手順を複数のグループには入れられません。</p>
+      <p>${scenario.preparations ? "連続する手順を重複なくまとめます。" : "同じ機能内の手順をまとめます。初期設定では各機能のグループを使います。"}</p>
       ${rows}
       <button type="button" class="quiet" id="addGroup">${icon("plus", 16)}グループを追加</button>
     </div>
@@ -77,8 +72,11 @@ function editGroups(groups) {
     fields.forEach((row, i) => {
       const { name, first, last } = entries[i];
       const overlap = entries.slice(0, i).some(g => g.first <= last && first <= g.last);
+      const firstPart = scenario.parts[stepPart(scenario, first)];
+      const crosses = firstPart.kind === "call" && last > firstPart.last;
       row.querySelector("input").setCustomValidity(name ? "" : "グループ名を入力してください。");
       row.querySelector("[name=last]").setCustomValidity(first > last ? "開始番号以降の手順を選んでください。" :
+        crosses ? "同じ機能内で終了番号を選んでください。" :
         overlap ? "他のグループと重ならない範囲を選んでください。" : "");
     });
   };
@@ -90,10 +88,12 @@ function editGroups(groups) {
   for (const control of $$("[data-remove]")) {
     control.onclick = () => editGroups(read().filter((_, i) => i !== Number(control.dataset.remove)));
   }
-  $("#resetGroups").onclick = () => editGroups(scenario.stepGroups ?? []);
+  $("#resetGroups").onclick = () => editGroups(defaultGroups(scenario));
   form.onsubmit = event => {
     event.preventDefault();
-    savedGroups[scenario.id] = read().sort((a, b) => a.first - b.first);
+    const groups = read().sort((a, b) => a.first - b.first);
+    if (JSON.stringify(groups) === JSON.stringify(defaultGroups(scenario))) delete savedGroups[scenario.id];
+    else savedGroups[scenario.id] = groups;
     localStorage.setItem(groupKey, JSON.stringify(savedGroups));
     modal.close();
     renderSteps(true);
@@ -149,6 +149,7 @@ function config() {
     $("#search").value = "";
     renderTree();
     renderHeading();
+    renderSteps(true);
     modal.close();
     notify("分類設定を保存しました");
   };
@@ -182,13 +183,19 @@ function historyPage() {
   $("#specTab").removeAttribute("aria-current");
   const items = runs.map((record, i) => {
     const info = summary(record);
-    const issue = record.results.find(step => step.finding)?.finding;
-    const target = scenarios.find(s => s.id === record.scenario);
+    const failed = record.results.find(r => r.automated === false || r.checks.some(c => c.verdict === "ng"));
+    const issue = record.failure ? (record.failure.owner === record.scenario ? "" : record.failure.owner + "　") + procedureNames[record.failure.kind] + "で停止"
+      : failed ? "手順 " + failed.number + "　" + (failed.finding?.title || failed.title) :
+      record.database?.checks?.[0].verdict === "ng" ? "DB照合の目視判定" : "";
+    const target = scenarioById(record.scenario);
+    const total = testCount(target) + (target.verification ? 1 : 0);
     return `<button class="run-row" data-run="${i}">
       <span><strong class="badge ${info.status}">${statusText[info.status]}</strong></span>
-      <span><small>${record.scenario}${record.sampleRecord ? "　サンプル" : ""}</small>${escapeText(record.title)}${issue ? `<span class="history-issue">${escapeText(issue.title)}</span>` : ""}<small>${record.mediaOwners.length ? icon("film", 14) + " " + record.mediaOwners.join("、") : ""}</small></span><span>${dateText(record.started)}</span>
-      <span>${modeLabel[record.mode]}</span><span>${info.auto} / ${testCount(target)}${record.database ? `<small>DB　${record.database.differences.length ? "差分 " + record.database.differences.length + "件" : "一致"}</small>` : ""}</span>
-      <span>${record.mode === "guided" ? verdictSummary(info, target) : ""}</span>${icon("right", 15)}
+      <span><small>${record.scenario}${record.sampleRecord ? "　サンプル" : ""}</small>${escapeText(record.title)}
+        ${record.mediaOwners.length ? `<small class="history-media" title="画像・動画">${icon("film", 14)}${record.mediaOwners.filter(id => id !== record.scenario).join("、")}</small>` : ""}
+        ${issue ? `<span class="history-issue">${escapeText(issue)}</span>` : ""}</span><span>${dateText(record.started)}</span>
+      <span>${modeLabel[record.mode]}</span><span>${info.auto} / ${total}${record.database ? `<small>DB　${record.database.differences.length ? "差分 " + record.database.differences.length + "件" : "一致"}</small>` : ""}</span>
+      <span>${record.mode === "guided" ? verdictSummary(info) : `<span class="idle-mark">—</span>`}</span>${icon("right", 15)}
     </button>`;
   }).join("");
   $("#history").innerHTML = `<div class="history-inner">
@@ -201,7 +208,7 @@ function rowsOrEmpty(rows) {
   if (!rows) return `<div class="empty-history">${icon("history", 32)}<h2>まだ実行履歴はありません</h2>
     <p>テストを実行すると、結果がこのブラウザーに保存されます。</p>${button("spec", "仕様書を開く", "book", "primary")}</div>`;
   return `<div class="records"><div class="run-row"><span>結果</span><span>シナリオ</span><span>開始日時</span><span>実行モード</span>
-    <span>自動確認</span><span>${runs.some(r => r.mode === "guided") ? "目視判定" : ""}</span></div>${rows}</div>`;
+    <span>自動合格</span><span>目視判定</span></div>${rows}</div>`;
 }
 
 function saveRun() {
@@ -334,12 +341,12 @@ document.addEventListener("keydown", event => {
   if (modal.open || event.ctrlKey || event.altKey || event.metaKey || $("#workspace").hidden) return;
   if (event.key === "Escape" && $("#viewer").classList.contains("enlarged")) return commands.expand();
   if (event.key === "Escape" && $("#workspace").classList.contains("drawer")) return commands.hide();
-  if (event.target.closest("input, select, textarea, button, a")) return;
-  if (event.key === "/" && !busy()) {
+  if (event.target.closest("input, select, textarea")) return;
+  if (event.key === "/" && !busy() && !$("#viewer").classList.contains("enlarged")) {
     event.preventDefault();
     commands.show();
   }
-  if (view === "database") return;
+  if (event.target.closest("button, a") || view === "database") return;
   if (event.key === " ") { event.preventDefault(); playToggle(); }
   if (event.key === "ArrowRight" && !busy() && index + 1 < scenario.steps.length) commands.next();
   if (event.key === "ArrowLeft" && !busy() && index > 0) commands.prev();

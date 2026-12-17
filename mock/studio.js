@@ -15,7 +15,14 @@ const historyKey = "SpecRipresa.runs.v9";
 const settingsKey = "SpecRipresa.execution.v6";
 const savedSettings = JSON.parse(localStorage.getItem(settingsKey)) ?? {};
 const savedGroups = JSON.parse(localStorage.getItem(groupKey)) ?? {};
-const stepGroupsFor = scenario => savedGroups[scenario.id] ?? scenario.stepGroups ?? [];
+function defaultGroups(target) {
+  if (target.preparations) return target.stepGroups;
+  return target.parts.filter(p => p.kind === "call").flatMap(p =>
+    stepGroupsFor(scenarioById(p.owner)).map(g => ({
+      name: g.name, first: p.menuStep + g.first - 1, last: p.menuStep + g.last - 1
+    })));
+}
+const stepGroupsFor = target => savedGroups[target.id] ?? defaultGroups(target);
 let layout = JSON.parse(localStorage.getItem(stateKey)) ?? initialLayout();
 if (!layout.paths["F-08"]) {
   layout.paths["F-08"] = layout.levels.map(level => scenarioById("F-08").path[sample.levels.indexOf(level)] ?? "");
@@ -38,7 +45,7 @@ let videoReady = false;
 const seconds = sample.secondsPerStep;
 const duration = () => scenario.steps.length * seconds;
 const busy = () => ["running", "paused", "waiting"].includes(phase);
-const autoRunning = () => mode === "auto" && phase === "running";
+const autoRunning = () => phase === "running" && run.mode === "auto";
 const folderState = new Map();
 const modal = $("#modal");
 let toastTimer;
@@ -99,7 +106,7 @@ function renderHeading() {
   if (busy()) {
     const running = autoRunning() ? '<span class="live">実行中</span>' :
       button(active ? "pause" : "resume", active ? "一時停止" : "再開", active ? "pause" : "play", "primary");
-    controls = `<span class="mode-text" title="${modeLabel[mode]}">${icon(mode === "guided" ? "people" : "auto")}</span>` +
+    controls = `<span class="mode-text" title="${modeLabel[run.mode]}">${icon(run.mode === "guided" ? "people" : "auto")}</span>` +
       (phase === "waiting" ? `<span class="checking">${icon("eye")}判定待ち</span>` : running) +
       iconButton("stop", "stop", "実行を中断");
   } else if (phase === "review") {
@@ -129,17 +136,23 @@ function runBanner() {
   </div>`;
 }
 
-function verdictSummary(info, target) {
-  const breakdown = [
+function verdictSummary(info) {
+  return [
+    [info.confirmed - info.rejected, "合格", "green"],
     [info.rejected, "不合格", "red"], [info.skipped, "未判定", "amber"]
   ].filter(([number]) => number).map(([number, text, style]) =>
-    `<span class="breakdown ${style}">${text} ${number}件</span>`).join("");
-  return `<b>${info.confirmed} / ${testCount(target) + (target.verification ? 1 : 0)}</b>${breakdown}`;
+    `<span class="breakdown ${style}">${text} ${number}</span>`).join("") || "—";
 }
 
 function observationTable(record) {
   const { after, number, editable, canReview, canSendBack } = record.observed;
-  const fields = after.page === "メニュー" ? [
+  const fields = after.page && after.page !== "メニュー" ? [
+    ["画面", after.page], ["利用者", accountName(after.role)],
+    ...(number ? [
+      ["申請番号", number.replace("申請番号　", "")], ["品名", after.item],
+      ["金額", yen(after.amount)], ["申請状態", after.status]
+    ] : [["新規申請", "表示"]])
+  ] : after.page === "メニュー" ? [
     ["画面", after.page], ["操作する人", after.role], ["氏名", accountName(after.role)],
     ["メニュー項目", after.role === "承認者" ? "承認待ち一覧、決裁履歴" :
       after.image === "draftMenu" ? "自分の申請、下書きの続き" : "自分の申請、新規申請"]
@@ -161,22 +174,22 @@ function resultCell(result, selected, detail, i) {
     const label = phase === "paused" ? "一時停止" : "実行中";
     return `<span class="state active">${icon("play", 14)}${label}</span>`;
   }
-  const { status, skipped } = summary({ mode, results: [result] });
+  const { status } = summary({ mode: run.mode, results: [result] });
   const waiting = selected && phase === "waiting" && status === "pending";
-  const label = waiting ? "目視待ち" : statusText[status];
+  const label = status === "pending" && run.stopped ? "未判定" : statusText[status];
   const symbol = { ok: "check", ng: "close", pending: "eye" }[status];
   const { after } = result.observed;
   const amount = after.amount && Number(after.amount).toLocaleString("ja-JP") + "円";
   const field = stepOf(scenario, i).field;
-  const actual = result.finding ? result.finding.actual : after.page === "メニュー" ? after.role + "メニュー" : field ? after[field] : after.page || after.error || [after.status, amount].filter(Boolean).join("　");
+  const actual = result.finding?.actual || (field ? after[field] : after.page === "メニュー" ? after.role + "メニュー" :
+    after.page && !result.observed.number ? "＋ 新規申請" : after.error || [after.status, amount].filter(Boolean).join("　"));
   const compact = status === "ok" && !detail && !selected;
   const badge = `<span class="state ${status}${compact ? " compact" : ""}" title="${label}">${icon(symbol, 15)}<span${compact ? ' class="sr-only"' : ""}>${label}</span></span>`;
   const verdict = phase === "review" && !detail
     ? `<button class="result-link" data-record="${i}" title="結果の詳細" aria-label="手順 ${scenario.numbers[i]}　${label}の詳細">${badge}${icon("right", 13)}</button>` : badge;
   return `${waiting ? "" : verdict}
     ${!compact ? `<p class="actual">${escapeText(actual)}</p>` : ""}
-    ${!result.automated ? '<p class="failed">自動確認失敗</p>' :
-      skipped && !waiting ? '<p>未判定</p>' : ""}`;
+    ${!result.automated ? '<p class="failed">自動確認失敗</p>' : ""}`;
 }
 
 function checkChoices(n) {
@@ -184,6 +197,26 @@ function checkChoices(n) {
     ${Object.entries(verdictName).map(([key, name]) =>
       `<button type="button" class="${verdictColor[key]}" data-verdict="${key}">${name}</button>`).join("")}
   </div>`;
+}
+
+function procedureState(event, enabled) {
+  const status = event?.status ?? (!enabled ? "skip" : run ? "idle" : "auto");
+  const caption = status === "auto" ? "自動実行" : flowLabels[status];
+  const symbol = { ok: "tick", skip: "skip", auto: "play", idle: "time", ng: "close" }[status];
+  return `<span class="setup-state ${status}" title="${caption}">${icon(symbol, 14)}${status === "skip" || status === "ng" ? caption : `<span class="sr-only">${caption}</span>`}</span>`;
+}
+
+function quoteRow(after, settings, detail) {
+  const part = scenario.parts.find(p => p.kind === "db" && p.after === after);
+  if (!part) return "";
+  const update = settings.updates[part.id];
+  const event = run?.procedures.find(e => e.part === part.id);
+  const label = "見積金額を登録する" + (update.enabled ? "　" + yen(update.amount) : "");
+  return `<tbody class="lifecycle"><tr>
+    <th class="phase-label">準備</th>
+    <th colspan="2">${detail || busy() ? label : `<button data-part="${part.id}">${label} ${icon("right", 12)}</button>`}</th>
+    <td>${procedureState(event, update.enabled)}</td>
+  </tr></tbody>`;
 }
 
 function lifecycleRows(feature, call, settings, after, detail) {
@@ -195,13 +228,10 @@ function lifecycleRows(feature, call, settings, after, detail) {
     const event = run?.procedures.find(e => e.kind === kind && (!call || e.part === call.id));
     const label = action.title ?? (kind === "account" ? accountName(action.role) + "に切り替える" : "DBを初期化する");
     const title = clip && !detail ? `<button type="button" data-step="${call.first - 1}" ${busy() ? "disabled" : ""}>${label}</button>` : label;
-    const status = event?.status ?? (!enabled ? "skip" : run ? "idle" : "auto");
-    const caption = status === "auto" ? "自動実行" : flowLabels[status];
-    const symbol = { ok: "tick", skip: "skip", auto: "play", idle: "time", ng: "close" }[status];
     return `<tr class="${clip && index === call.first - 1 ? "current-prep" : ""}">
       ${order === 0 ? `<th class="phase-label" rowspan="${actions.length}">${after ? "事後" : "事前"}</th>` : ""}
       <th colspan="2">${title}</th>
-      <td><span class="setup-state ${status}" title="${caption}">${icon(symbol, 14)}${status === "skip" ? "省略" : `<span class="sr-only">${caption}</span>`}</span></td></tr>`;
+      <td>${procedureState(event, enabled)}</td></tr>`;
   }).join("");
 }
 
@@ -210,7 +240,7 @@ function stepTable(detail = false) {
   const settings = flowSettings();
   const rows = scenario.steps.map((key, i) => {
     const step = sample.steps[key];
-    const selected = view !== "database" && index === i;
+    const selected = view !== "database" && view !== "failure" && index === i;
     const result = run?.results[i];
     const asking = !detail && selected && phase === "waiting";
     const group = groups.find(g => g.first <= i + 1 && i + 1 <= g.last);
@@ -222,9 +252,9 @@ function stepTable(detail = false) {
     const before = i + 1 === (call?.first ?? 1) ? lifecycleRows(target, call, settings, false, detail) : "";
     const after = i + 1 === (call?.last ?? scenario.steps.length) ? lifecycleRows(target, call, settings, true, detail) : "";
     const switching = feature && i + 1 < part.menuStep;
+    const category = feature && (run ? run.categories?.[feature.id] ?? feature.path.at(-1) : groupsFor(layout, feature.id).at(-1)?.value);
     const featureHeading = feature && part.first === i + 1 ? `<tbody class="feature-heading"><tr>
-      <th colspan="4"><div>${icon("folder", 16)}<span>${escapeText(feature.path.at(-1))}</span>
-        ${icon("right", 13)}<small>${feature.id}</small>${escapeText(feature.title)}
+      <th colspan="4"><div>${category ? `${icon("folder", 16)}<span>${escapeText(category)}</span>${icon("right", 13)}` : ""}<small>${feature.id}</small>${escapeText(feature.title)}
         ${busy() || detail ? "" : `<button type="button" class="prep-summary icon" data-part="${part.id}" title="${feature.id} の${run ? "処理記録" : "実行設定"}" aria-label="${feature.id} の${run ? "処理記録" : "実行設定"}">${icon(run ? "history" : "tune",15)}</button>`}</div></th>
     </tr></tbody>` : "";
     const prefix = featureHeading + (before ? `<tbody class="lifecycle${switching && selected ? " selected" : ""}">${before}</tbody>` : "");
@@ -239,7 +269,7 @@ function stepTable(detail = false) {
       ? `<div class="step-title">${escapeText(step.title)}</div><p>${escapeText(step.action)}</p>`
       : `<button class="step-title" data-step="${i}" ${busy() ? "disabled" : ""} ${selected ? 'aria-current="step"' : ""}>${text}</button>
         ${step.field ? `<p>${escapeText(step.action)}</p>` : ""}`;
-    return `${prefix}${groupHeading}<tbody class="step${feature ? " feature-step" : ""}${selected && !detail ? " selected" : ""}" ${group ? `aria-labelledby="${groupId}"` : ""}>
+    return `${prefix}${groupHeading}<tbody class="step${feature ? " feature-step" : ""}${selected && !detail ? " selected" : ""}${view === "failure" && index === i ? " failed-step" : ""}" ${group ? `aria-labelledby="${groupId}"` : ""}>
       <tr>
         <th scope="rowgroup" class="step-number"><span class="num">${scenario.numbers[i]}</span></th>
         <th scope="rowgroup" class="operation">
@@ -249,7 +279,7 @@ function stepTable(detail = false) {
         <td class="outcome">${resultCell(result, selected, detail, i)}${asking ? checkChoices(0) : ""}</td>
       </tr>
       ${result?.comment && detail ? `<tr class="comment-row"><td colspan="4">判定コメント　${escapeText(result.comment)}</td></tr>` : ""}
-    </tbody>${verificationRow(i + 1, detail)}${after ? `<tbody class="lifecycle">${after}</tbody>` : ""}`;
+    </tbody>${verificationRow(i + 1, detail)}${after ? `<tbody class="lifecycle">${after}</tbody>` : ""}${quoteRow(i + 1, settings, detail)}`;
   }).join("");
   return `<table class="procedure" aria-label="テスト手順">
     <colgroup><col class="number-col"><col class="action-col"><col><col class="result-col"></colgroup>
@@ -260,17 +290,22 @@ function stepTable(detail = false) {
 
 function renderSteps(scroll = false) {
   renderFlow();
-  $("#stepCount").textContent = view === "database" ? "DB" : scenario.numbers[index] ? scenario.numbers[index] + " / " + testCount(scenario) : "事前準備";
+  $("#workspace").classList.toggle("failure-view", view === "failure");
+  $("#stepCount").textContent = view === "failure" ? "" : view === "database" ? "DB" : scenario.numbers[index] ? scenario.numbers[index] + " / " + testCount(scenario) : "事前準備";
   const area = $("#steps");
   area.innerHTML = stepTable();
   if (scroll) {
-    const selected = area.querySelector(".verification-row.selected, .step.selected, .lifecycle.selected");
+    const selected = view === "failure" ? area.querySelector(".step.failed-step") :
+      area.querySelector(".verification-row.selected, .step.selected, .lifecycle.selected");
     const head = area.querySelector("thead").offsetHeight;
     let start = selected;
-    while (start.previousElementSibling.matches(".step-group,.feature-heading,.lifecycle")) start = start.previousElementSibling;
+    while (start.previousElementSibling.matches(".step-group,.feature-heading,.lifecycle")) {
+      if (start.matches(".feature-heading")) break;
+      start = start.previousElementSibling;
+    }
     const top = start.getBoundingClientRect().top - area.getBoundingClientRect().top;
     const bottom = selected.getBoundingClientRect().bottom - area.getBoundingClientRect().top;
-    if (top < head || bottom > area.clientHeight) area.scrollTop += top - head;
+    if (view === "failure" || top < head || bottom > area.clientHeight) area.scrollTop += Math.max(top - head, bottom - area.clientHeight);
   }
 }
 
@@ -328,6 +363,14 @@ function renderEvidence(panel) {
   const result = run.results[index];
   const heading = $("#viewTitle");
   heading.textContent = "実行記録";
+  if (view === "failure") {
+    const failure = run.failure;
+    heading.textContent = "停止理由";
+    panel.innerHTML = `<div class="finding"><h3>${icon("flag", 16)}${failure.owner}　${procedureNames[failure.kind]}で停止</h3>
+      <p>${escapeText(failure.text)}</p></div>
+      <button class="values-link" data-part="${failure.part}">処理記録を開く${icon("right",14)}</button>`;
+    return;
+  }
   if (!result) {
     panel.textContent = "この手順は実行されていません。";
     return;
@@ -358,7 +401,28 @@ function renderEvidence(panel) {
     zoom.hidden = type === "movie";
     if (type === "movie") {
       const start = result.finding ? result.startSeconds + (result.endSeconds - result.startSeconds) * 0.8 : result.startSeconds;
-      frame.innerHTML = `<video controls muted playsinline preload="auto" aria-label="操作動画" src="${result.movie}#t=${start}"></video>`;
+      const end = run.results.findLast(r => r.movie === result.movie).endSeconds;
+      frame.innerHTML = `<video controls muted playsinline preload="auto" aria-label="操作動画" src="${result.movie}#t=${start},${end}"></video>`;
+      const video = frame.querySelector("video");
+      // 途中で停止した機能の未実行区間を、再生やシークで表示しない。
+      video.onloadedmetadata = () => {
+        if (end >= video.duration) return;
+        const limit = end - 1 / 40; // 40fpsのサンプル動画で実行済みの最終フレーム
+        video.onpause = video.onseeking = () => {
+          if (video.currentTime > limit) video.currentTime = limit;
+        };
+        video.onplay = () => {
+          if (video.currentTime >= limit) video.currentTime = 0;
+          function stopAtEnd() {
+            if (video.paused) return;
+            if (video.currentTime >= limit) {
+              video.pause();
+              video.currentTime = limit;
+            } else requestAnimationFrame(stopAtEnd);
+          }
+          requestAnimationFrame(stopAtEnd);
+        };
+      };
       return;
     }
     const label = type === "after" ? "操作後" : "操作前";
@@ -450,6 +514,7 @@ function selectStep(i, scroll = true) {
   if (busy()) return;
   movie.pause();
   index = i;
+  if (view === "failure") view = "after";
   if (view === "database") {
     view = "after";
     const url = new URL(location.href);
@@ -471,7 +536,7 @@ function syncPlayer() {
     index = current;
     renderSteps(true);
     renderPlayer();
-    }
+  }
   position();
 }
 
@@ -579,7 +644,6 @@ function loadScenario(next, record = null) {
   cancelAnimationFrame(animation);
   run = record;
   phase = record ? "review" : "read";
-  if (record) mode = record.mode;
   if (next !== scenario) folderState.clear();
   scenario = next;
   index = record ? reviewIndex(record) : 0;
@@ -605,17 +669,24 @@ function loadScenario(next, record = null) {
   showResult();
 }
 
-function startRun() {
+function startRun(previous = null) {
   if (phase === "review") {
-    movie.addEventListener("loadedmetadata", startRun, { once: true });
+    const record = run;
     loadScenario(scenario);
+    movie.addEventListener("loadedmetadata", () => startRun(record), { once: true, signal: videoRequest.signal });
     return;
   }
   movie.pause();
   index = 0;
   phase = "running";
-  run = newRun(scenario, mode, layout, stepGroupsFor(scenario), executionSettings(scenario, savedSettings));
-  if (scenario.verification) run.settings.example = databaseExample;
+  const settings = previous ? structuredClone(previous.settings) : executionSettings(scenario, savedSettings);
+  if (scenario.verification) {
+    if (previous) databaseExample = settings.example;
+    else settings.example = databaseExample;
+  }
+  run = newRun(scenario, previous?.mode ?? mode, layout, previous?.stepGroups ?? stepGroupsFor(scenario), settings);
+  run.categories = Object.fromEntries(scenario.parts.filter(p => p.kind === "call")
+    .map(p => [p.owner, groupsFor(layout, p.owner).at(-1)?.value ?? ""]));
   if (!prepareNextStep(run, scenario)) return finishRun(false);
   $("#workspace").classList.remove("drawer");
   renderTree();
@@ -658,6 +729,11 @@ function showResult() {
     loadVideo(null);
     $("#still").removeAttribute("src");
     $("#download").removeAttribute("href");
+  }
+  if (run?.failure && run.failure.kind !== "verify") {
+    view = "failure";
+    const part = scenario.parts[run.failure.part];
+    index = run.failure.kind === "post" ? (part.last ?? scenario.steps.length) - 1 : part.after ?? (part.menuStep ?? 1) - 1;
   }
   if (run?.database && (run.database.differences.length || (run.database.checks && run.database.checks[0].verdict !== "ok"))) openDatabase();
   else refresh(true);
