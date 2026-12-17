@@ -1,0 +1,41 @@
+# Issue #1 フェーズ3：Windows ランナーで Friendly の操作と Windows Graphics Capture の録画ができるかを確かめる。
+name: phase3-capture
+on:
+  workflow_dispatch:
+  push:
+    branches: [nuitsjp/resolve-issue-1]
+    paths: [spikes/Phase3/**, samples/PurchaseApp/**, .github/workflows/phase3.yml]
+jobs:
+  capture:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: FFmpeg を用意する
+        run: choco install ffmpeg -y --no-progress
+      - name: ビルド
+        run: |
+          dotnet build samples/PurchaseApp -c Release --nologo
+          dotnet build spikes/Phase3 -c Release --nologo
+      - name: 操作と録画
+        shell: pwsh
+        run: |
+          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + $env:Path
+          foreach ($mode in 'pass', 'fail', 'crash') {
+            spikes/Phase3/bin/Release/net10.0-windows10.0.22621.0/Phase3.exe samples/PurchaseApp/bin/Release/net10.0-windows/PurchaseApp.exe out/$mode $mode
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          # 合格なら証跡なし、失敗なら F-04 の区間の動画が残ること。
+          $pass = Get-Content out/pass/record.json -Raw | ConvertFrom-Json
+          if ($pass.status -ne '合格' -or $pass.movie) { throw 'pass の結果が想定と異なります。' }
+          foreach ($mode in 'fail', 'crash') {
+            $record = Get-Content out/$mode/record.json -Raw | ConvertFrom-Json
+            if ($record.status -ne '不合格' -or -not (Test-Path out/$mode/F-04.webm)) { throw "$mode の結果が想定と異なります。" }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase3
+          path: out/
