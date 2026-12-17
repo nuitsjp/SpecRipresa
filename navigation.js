@@ -27,9 +27,11 @@
     navigate("back_" + key, key, key + "Menu", "メニューに戻る", "画面右上の「メニュー」を押す。",
       reviewer ? "森 健太のメニューに戻り、「承認待ち一覧」を選べる。" : "青木 遥のメニューに戻り、「自分の申請」を選べる。");
   }
+  globalThis.specification.menuSwitches = {};
   for (const [from, to] of [["submitted", "reviewing"], ["returned", "revising"], ["resubmitted", "reviewed"],
     ["approved", "confirmed"], ["accepted", "finished"]]) {
     const role = views[to].role;
+    globalThis.specification.menuSwitches[from + "Menu"] = "switch_" + from;
     navigate("switch_" + from, from + "Menu", to + "Menu", role + "に切り替える",
       `メニュー右上の「${role}に切替」を押す。`,
       role === "承認者" ? "森 健太の承認者メニューが開く。" : "青木 遥の申請者メニューが開く。", role + "へ");
@@ -103,16 +105,25 @@
     compareRequest: true,
     flow: [byAmount("checkMine", "checkRevised"), byAmount("confirm", "finish"), byAmount("back_confirmed", "back_finished")]
   });
+  // 準備の内容と順序は機能に持たせ、採用する手順は業務の呼び出しごとに指定する。
+  for (const feature of scenarios.filter(s => !s.flow.some(item => item.call))) {
+    feature.preparations = [
+      { kind: "initialize" },
+      { kind: "account", role: views[feature.setup.view].role }
+    ];
+  }
   byId("B-01").flow = [
-    { call: "F-01" }, { db: "quote", source: "F-01", amount: "38500" }, "switch_submitted",
-    { call: "F-04", source: "F-01", amount: "38500" }, "switch_approved",
-    { call: "F-08", source: "F-04", amount: "38500" }
+    { call: "F-01", prepare: { initialize: true, account: true } },
+    { db: "quote", source: "F-01", amount: "38500" },
+    { call: "F-04", source: "F-01", amount: "38500", prepare: { initialize: false, account: true } },
+    { call: "F-08", source: "F-04", amount: "38500", prepare: { initialize: false, account: true } }
   ];
   byId("B-02").flow = [
-    { call: "F-05" }, { db: "quote", source: "F-05", amount: "35800" }, "switch_returned",
-    { call: "F-07", source: "F-05", amount: "35800" }, "switch_resubmitted",
-    { call: "F-04", source: "F-07", amount: "35800" }, "switch_accepted",
-    { call: "F-08", source: "F-04", amount: "35800" }
+    { call: "F-05", prepare: { initialize: true, account: true } },
+    { db: "quote", source: "F-05", amount: "35800" },
+    { call: "F-07", source: "F-05", amount: "35800", prepare: { initialize: false, account: true } },
+    { call: "F-04", source: "F-07", amount: "35800", prepare: { initialize: false, account: true } },
+    { call: "F-08", source: "F-04", amount: "35800", prepare: { initialize: false, account: true } }
   ];
   // 伴走モードでは、各行の期待値がそのまま判定対象になる。
   for (const step of Object.values(steps)) step.checks = [step.expected];

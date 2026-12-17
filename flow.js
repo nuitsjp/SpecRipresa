@@ -9,6 +9,50 @@ function partTitle(part) {
   return procedureNames[part.kind];
 }
 
+function dataLabel(screen) {
+  return [screen.status, screen.item || "品名なし", screen.amount && yen(screen.amount)].filter(Boolean).join("・");
+}
+
+function preparationGrid(calls, settings) {
+  const rows = calls.map(part => {
+    const target = scenarioById(part.owner);
+    const cells = target.preparations.map(action => {
+      const enabled = settings[action.kind][part.id];
+      const label = action.kind === "account" ? accountName(action.role) : "実行";
+      return `<label class="prep-option">
+        <input type="checkbox" data-call="${part.id}" name="${action.kind}" ${enabled ? "checked" : ""}
+          aria-label="${part.owner} ${procedureNames[action.kind]}${action.role ? "　" + label : ""}">
+        <span><strong>${label}</strong><small>${action.kind === "account" ? "切替なし" : "省略"}</small></span>
+      </label>`;
+    }).join("");
+    return `<div class="prep-line"><div><b>${part.owner}</b>${target.short}</div>${cells}</div>`;
+  }).join("");
+  return `<div class="prep-grid">
+    <div class="prep-line prep-labels"><span>機能シナリオ</span><span>DB初期化</span><span>アカウント切替</span></div>
+    ${rows}</div>
+    <p class="flow-tip">チェックを外すと、直前のデータや利用者を引き継ぎます。機能の単独実行には影響しません。</p>
+    <div class="prep-warnings" aria-live="polite"></div>`;
+}
+
+function preparationWarnings(calls, settings) {
+  const messages = [];
+  for (const part of calls) {
+    if (settings.initialize[part.id] && part.first > 1) {
+      messages.push(part.owner + " で直前の申請と見積書を単独実行用のデータに置き換えます。");
+    }
+    if (!settings.account[part.id] && part.first < part.menuStep) {
+      const role = expectedScreen(scenario, part, "pre").role;
+      messages.push(part.owner + " は" + accountName(role) + "への切り替えが必要です。省略すると前提条件の確認で停止します。");
+    }
+  }
+  return messages.map(message => `<p class="flow-tip warn">${message}</p>`).join("");
+}
+
+function preparationLabel(part, settings) {
+  const role = expectedScreen(scenario, part, "pre").role;
+  return `${settings.initialize[part.id] ? "DB初期化" : "DB引き継ぎ"}　${settings.account[part.id] ? accountName(role) + "に切替" : "利用者を維持"}`;
+}
+
 function openFlow(selected) {
   movie.pause();
   let settings = structuredClone(flowSettings());
@@ -63,20 +107,16 @@ function openFlow(selected) {
     };
     if (readonly) return;
     const fields = form.elements;
+    const calls = scenario.parts.filter(p => p.kind === "call" && (part.kind === "setup" || p === part));
     function updateHint() {
       if (part.kind === "db") fields.quote.disabled = !fields.register.checked;
-      if (part.kind === "call") {
-        const hint = $("#inheritHint");
-        hint.classList.toggle("warn", fields.initialize.checked);
-        hint.textContent = fields.initialize.checked
-          ? "直前のデータを次の状態に戻します。 " + $("#seedLabel").textContent
-          : "事前処理を省略し、直前の申請と見積書を引き継ぎます。";
-      }
+      if (calls.length) pane.querySelector(".prep-warnings").innerHTML = preparationWarnings(calls, settings);
     }
     updateHint();
-    pane.oninput = () => {
-      if (part.kind === "call") {
-        settings.initialize[part.id] = fields.initialize.checked;
+    pane.oninput = event => {
+      const field = event.target;
+      if (field.dataset.call) {
+        settings[field.name][field.dataset.call] = field.checked;
       } else {
         const quote = fields.quote.value && String(fields.quote.valueAsNumber);
         if (part.kind === "setup") settings.setup = { view: fields.view.value, quote };
@@ -99,11 +139,12 @@ function openFlow(selected) {
   };
   form.onsubmit = event => {
     event.preventDefault();
-    const { setup, initialize, updates } = settings;
-    savedSettings[scenario.id] = { setup, initialize, updates };
+    const { setup, initialize, account, updates } = settings;
+    savedSettings[scenario.id] = { setup, initialize, account, updates };
     localStorage.setItem(settingsKey, JSON.stringify(savedSettings));
     modal.close();
     renderSteps(true);
+    renderContext();
     notify("実行構成を保存しました");
   };
 }
@@ -147,12 +188,12 @@ function renderFlow() {
     return `<button class="route-node ${p.kind} ${status}" ${action} ${current === p.id ? 'aria-current="step"' : ""}
       title="${partTitle(p)}${status ? "　" + flowLabels[status] : ""}">${label}${short ? `<span class="route-full">${text}</span><span class="route-short">${short}</span>` : `<span>${text}</span>`}${mark}</button>`;
   }).join(icon("right", 13));
-  const selected = run?.failure?.part ?? (hasCalls ? current : 0);
+  const selected = run?.failure?.part ?? (run && hasCalls ? current : 0);
   const bar = $("#flowBar");
   bar.inert = busy();
   bar.innerHTML = `<button class="flow-title" data-part="${selected}">${icon("route", 16)}${run ? "処理記録" : "実行構成"}</button>
     <div class="flow-route">${nodes}</div>
-    <button class="flow-link" data-part="${selected}">${run ? "詳細" : "設定"}${icon(run ? "right" : "tune", 15)}</button>`;
+    <button class="flow-link" data-part="${selected}">${run ? "詳細" : hasCalls ? "事前準備を設定" : "設定"}${icon(run ? "right" : "tune", 15)}</button>`;
   const route = bar.querySelector(".flow-route");
   const active = route.querySelector('[aria-current="step"]');
   if (active) route.scrollLeft = active.offsetLeft - (route.clientWidth - active.offsetWidth) / 2;
@@ -197,13 +238,24 @@ function flowContent(part, settings) {
   switch (part.kind) {
     case "setup": {
       const views = [...new Set(scenarios.map(s => s.setup.view))];
-      return `<p>この実行専用のテストDBを用意し、次の申請データで画面を開きます。</p>
-        <label class="setting-field">開始時の申請データ
-          <select name="view">${views.map(key =>
-            `<option value="${key}" ${key === settings.setup.view ? "selected" : ""}>${screenLabel(sample.views[key])}</option>`).join("")}</select>
+      const calls = scenario.parts.filter(p => p.kind === "call");
+      const inputs = `<label class="setting-field">申請データ
+          <select name="view" aria-label="初期データ">${views.map(key =>
+            `<option value="${key}" ${key === settings.setup.view ? "selected" : ""}>${calls.length ? screenLabel(sample.views[key]) : dataLabel(sample.views[key])}</option>`).join("")}</select>
         </label>
-        ${amountInput(settings.setup.quote, false)}
-        <p class="flow-tip">金額を空欄にすると見積書は未登録です。最初の画面操作の前に前提条件を確認します。</p>`;
+        ${amountInput(settings.setup.quote, false)}`;
+      if (calls.length) {
+        return `<p>この業務で実行する準備を、機能の呼び出しごとに選びます。</p>
+          ${preparationGrid(calls, settings)}
+          <details class="prep-start"><summary>業務開始時の状態</summary>
+            <p class="flow-tip">最初の機能で初期化を省略した場合は、このデータを使います。</p>${inputs}
+          </details>`;
+      }
+      const account = target.preparations.find(action => action.kind === "account");
+      return `<p>単独実行では次の順に準備します。業務から呼び出す場合は、業務側で手順ごとに実行・省略を選べます。</p>
+        <h4 class="prep-subtitle">1　DB初期化</h4>${inputs}
+        <h4 class="prep-subtitle">2　アカウント切り替え</h4>
+        <p>${account.role}の${accountName(account.role)}でメニューを開きます。</p>`;
     }
     case "verify":
       return `<p>手順 ${part.after} の直後に、この申請番号の購入申請・処理履歴・通知履歴を自動照合します。行の不足や余分な行、値が異なる列を記録します。</p>
@@ -217,16 +269,14 @@ function flowContent(part, settings) {
     }
     case "call": {
       const seed = settings.childSetups[part.id];
-      return `<p>${target.goal}</p>
+      return `${preparationGrid([part], settings)}
+        <p class="flow-tip">初期化時のデータ　${dataLabel(sample.views[seed.view])}　見積金額 ${yen(seed.quote)}</p>
         ${flowFacts([
           ...(part.source ? [["申請番号", part.source + " の出力から取得"], ["期待金額", yen(part.amount)]] : []),
           ["前提条件", target.given], ["事後条件", target.outcome]
         ])}
-        <label class="flow-choice"><input type="checkbox" name="initialize" ${settings.initialize[part.id] ? "checked" : ""}>呼び出し先の事前処理を実行する</label>
-        <p class="flow-tip" id="inheritHint"></p>
         <p class="flow-tip">事後処理は ${scenario.id} の終了時にまとめて実行します。</p>
-        ${target.verification ? '<p class="flow-tip">単独実行時のDB照合は省略し、後続の画面で登録結果を確認します。</p>' : ""}
-        <span id="seedLabel" hidden>${screenLabel(sample.views[seed.view])}　見積金額 ${yen(seed.quote)}</span>`;
+        ${target.verification ? '<p class="flow-tip">単独実行時のDB照合は省略し、後続の画面で登録結果を確認します。</p>' : ""}`;
     }
     case "pre":
     case "post":

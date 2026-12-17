@@ -11,23 +11,40 @@ function composeScenario(spec, scenario) {
     return node;
   }
 
-  function expand(definition, call, parents) {
+  function expand(definition, call, parents, businessPre) {
     if (parents.includes(definition.id)) throw new Error("シナリオが循環しています。 " + [...parents, definition.id].join(" → "));
-    const first = steps.length + 1;
     const amount = call?.amount ?? definition.inputs?.amount;
     const boundary = kind => {
       const node = call ?? part(kind, { owner: definition.id });
       program.push({ kind, part: node.id });
     };
-    boundary("setup");
-    boundary("pre");
+    if (definition.preparations) {
+      const node = call ?? part("setup", { owner: definition.id });
+      for (const action of definition.preparations) {
+        const op = { ...action, part: node.id };
+        // メニューでの利用者切り替えは動画と目視判定にも含める。
+        if (action.kind === "account" && steps.length) {
+          const previous = spec.steps[steps.at(-1)].to;
+          if (spec.views[previous].role !== action.role) op.number = steps.push(spec.menuSwitches[previous]);
+        }
+        program.push(op);
+      }
+    } else {
+      boundary("setup");
+    }
+    const first = steps.length + 1;
+    if (call) call.menuStep = first;
+    // 業務開始時の状態も、最初の機能で選んだ準備を終えてから検証する。
+    if (businessPre) program.push({ kind: "pre", part: businessPre.id });
+    const pre = definition.flow[0].prepare ? part("pre", { owner: definition.id }) : null;
+    if (!pre) boundary("pre");
     for (const item of definition.flow) {
       if (item.call) {
         const target = spec.scenarios.find(s => s.id === item.call);
         if (!target) throw new Error("呼び出し先がありません。 " + item.call);
         const node = part("call", { owner: target.id, first: steps.length + 1,
-          source: item.source, amount: item.amount ?? target.inputs?.amount, setup: item.setup ?? false });
-        expand(target, node, [...parents, definition.id]);
+          source: item.source, amount: item.amount ?? target.inputs?.amount, prepare: item.prepare });
+        expand(target, node, [...parents, definition.id], node.first === 1 ? pre : null);
         node.last = steps.length;
       } else if (item.db) {
         const node = part("db", { ...item, owner: definition.id, after: steps.length });
