@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SpecRipresa Studio</title>
+  <link rel="stylesheet" href="studio.css">
+</head>
+<body>
+  <header class="appbar">
+    <div class="product">
+      <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><path d="M7 4.5 27 16 7 27.5Z" fill="#3155d9"/><path d="M11 11.5 20 16l-9 4.5Z" fill="white"/></svg>
+      SpecRipresa
+    </div>
+    <nav>
+      <button type="button" data-tab="spec" aria-current="page">テスト仕様書</button>
+      <button type="button" data-tab="history">実行履歴 <span id="historyCount"></span></button>
+    </nav>
+    <div class="project" id="project"></div>
+  </header>
+  <div id="workspace">
+    <aside id="catalog">
+      <h2 class="side-heading">シナリオ <span class="count" id="scenarioCount"></span></h2>
+      <div id="scenarios"></div>
+    </aside>
+    <main id="content"></main>
+  </div>
+  <script src="studio.js"></script>
+</body>
+</html>

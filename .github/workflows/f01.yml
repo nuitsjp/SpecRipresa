@@ -1,0 +1,46 @@
+# F-01 を Windows ランナーで無人実行する。正常例は合格して証跡を残さず、
+# PurchaseApp の不具合を再現した例は DB 照合で不合格になり、画像と動画を残すことを確かめる。
+name: f01
+on:
+  workflow_dispatch:
+  push:
+    branches: [nuitsjp/resolve-issue-1]
+    paths: [src/**, samples/**, .github/workflows/f01.yml]
+jobs:
+  run:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: FFmpeg を用意する
+        run: choco install ffmpeg -y --no-progress
+      - name: ビルド
+        run: dotnet build samples/PurchaseTests -c Release --nologo
+      - name: F-01 を実行する
+        shell: pwsh
+        run: |
+          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + $env:Path
+          $exe = (Resolve-Path samples/PurchaseTests/bin/Release/net10.0-windows10.0.22621.0/PurchaseTests.exe).Path
+          New-Item -ItemType Directory out/pass, out/defect | Out-Null
+          Push-Location out/pass
+          & $exe run F-01
+          if ($LASTEXITCODE -ne 0) { throw "正常例の終了コードが $LASTEXITCODE でした。" }
+          Pop-Location
+          Push-Location out/defect
+          $env:PURCHASEAPP_DEFECT = 'status'
+          & $exe run F-01
+          if ($LASTEXITCODE -ne 1) { throw "不具合の例の終了コードが $LASTEXITCODE でした。" }
+          Remove-Item Env:PURCHASEAPP_DEFECT
+          Pop-Location
+          $pass = Get-ChildItem out/pass/runs -Directory | Select-Object -First 1
+          if ((Get-ChildItem $pass.FullName).Name -ne 'record.json') { throw '合格した実行に証跡が残っています。' }
+          $defect = Get-ChildItem out/defect/runs -Directory | Select-Object -First 1
+          $record = Get-Content "$($defect.FullName)/record.json" -Raw | ConvertFrom-Json
+          if ($record.database.status -ne 'ng' -or -not (Test-Path "$($defect.FullName)/F-01.webm")) { throw '不合格の記録が想定と異なります。' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: f01
+          path: out/

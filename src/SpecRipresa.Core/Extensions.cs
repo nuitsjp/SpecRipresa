@@ -1,0 +1,31 @@
+namespace SpecRipresa;
+
+/// <summary>製品側が実装する。テスト対象の起動・終了と、録画の方法を決める。</summary>
+public interface ISystemFactory<TSystem>
+{
+    /// <summary>アプリを起動し、画面操作と DB 操作をまとめたシステムクラスを返す。</summary>
+    TSystem Start();
+
+    /// <summary>実行の記録フォルダーに録画を始める。</summary>
+    IEvidenceRecorder Record(TSystem system, string directory);
+
+    void Stop(TSystem system);
+}
+
+/// <summary>動画と操作前後の画像。秒数は録画を一時停止していた時間を含まない。</summary>
+public interface IEvidenceRecorder : IDisposable
+{
+    double Seconds { get; }
+    void Pause();
+    void Resume();
+
+    /// <summary>指定した時刻（Stopwatch.GetTimestamp）より後の画面が届くまで待つ。</summary>
+    void WaitForChange(long timestamp);
+
+    void SaveStill(string path);
+
+    /// <summary>録画を終える。この後に SaveClip で区間を書き出せる。</summary>
+    void Stop();
+
+    void SaveClip(double start, double end, string path);
+}
