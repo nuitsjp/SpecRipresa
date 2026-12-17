@@ -175,6 +175,7 @@ function showWorkspace() {
 }
 
 function historyPage() {
+  history.replaceState(null, "", "#history");
   $("#evidence video")?.pause();
   movie.pause();
   $("#workspace").hidden = true;
@@ -186,7 +187,7 @@ function historyPage() {
     const target = scenarios.find(s => s.id === record.scenario);
     return `<button class="run-row" data-run="${i}">
       <span><strong class="badge ${info.status}">${statusText[info.status]}</strong></span>
-      <span><small>${record.scenario}</small>${escapeText(record.title)}<small>${record.mediaOwners.length ? "画像・動画　" + record.mediaOwners.join("、") : "画像・動画なし"}</small></span><span>${dateText(record.started)}</span>
+      <span><small>${record.scenario}${record.sampleRecord ? "　サンプル" : ""}</small>${escapeText(record.title)}<small>${record.mediaOwners.length ? "画像・動画　" + record.mediaOwners.join("、") : "画像・動画なし"}</small></span><span>${dateText(record.started)}</span>
       <span>${modeLabel[record.mode]}</span><span>${info.auto} / ${testCount(target)}${record.database ? `<small>DB　${record.database.differences.length ? "差分 " + record.database.differences.length + "件" : "一致"}</small>` : ""}</span>
       <span>${record.mode === "guided" ? verdictSummary(info, target) : ""}</span>${icon("right", 15)}
     </button>`;
@@ -350,7 +351,9 @@ document.addEventListener("keydown", event => {
 for (const mark of $$("[data-icon]")) mark.outerHTML = icon(mark.dataset.icon);
 $("#projectTitle").textContent = sample.title;
 const previewExample = new URLSearchParams(location.search).get("db");
+const openHistory = location.hash === "#history";
 loadScenario(scenario);
+if (openHistory) historyPage();
 if (scenario.verification && ["match", "diff"].includes(previewExample)) {
   databaseExample = previewExample;
   openDatabase();
