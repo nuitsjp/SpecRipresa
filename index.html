@@ -6,11 +6,15 @@
   <title>SpecRipresa ｜ 備品購入申請</title>
   <link rel="icon" href="mark.svg">
   <link rel="stylesheet" href="studio.css">
+  <link rel="stylesheet" href="flow.css">
   <script defer src="specification.js"></script>
+  <script defer src="composition.js"></script>
   <script defer src="media/observations.js"></script>
   <script defer src="icons.js"></script>
   <script defer src="model.js"></script>
+  <script defer src="execution.js"></script>
   <script defer src="studio.js"></script>
+  <script defer src="flow.js"></script>
   <script defer src="commands.js"></script>
 </head>
 <body>
@@ -47,6 +51,7 @@
           <div id="actions"></div>
         </div>
         <div class="scenario-note"><span id="goal"></span><button data-action="detail" id="details">仕様の詳細<i data-icon="right"></i></button></div>
+        <div id="flowBar" aria-label="実行構成"></div>
         <div id="result"></div>
       </div>
       <div class="panes">

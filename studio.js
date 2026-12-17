@@ -11,7 +11,9 @@ const dateText = timestamp => new Date(timestamp).toLocaleString("ja-JP", {
 });
 const stateKey = "SpecRipresa.classification";
 const groupKey = "SpecRipresa.stepGroups";
-const historyKey = "SpecRipresa.runs.v2";
+const historyKey = "SpecRipresa.runs.v3";
+const settingsKey = "SpecRipresa.execution";
+const savedSettings = JSON.parse(localStorage.getItem(settingsKey)) ?? {};
 const savedGroups = JSON.parse(localStorage.getItem(groupKey)) ?? {};
 const stepGroupsFor = scenario => savedGroups[scenario.id] ?? scenario.stepGroups ?? [];
 let layout = JSON.parse(localStorage.getItem(stateKey)) ?? initialLayout();
@@ -117,6 +119,7 @@ function runBanner() {
     <span>${dateText(run.started)}</span><span>${modeLabel[run.mode]}</span>
     <span>自動確認 <b>${info.auto} / ${scenario.steps.length}</b></span>
     ${run.mode === "guided" ? `<span>目視判定 ${verdictSummary(info, scenario)}</span>` : ""}
+    ${run.failure ? `<button type="button" class="flow-error" data-part="${run.failure.part}">${run.failure.owner}　${procedureNames[run.failure.kind]}で停止　詳細${icon("right", 13)}</button>` : ""}
     ${button("export", "結果を保存", "download", "quiet")}
   </div>`;
 }
@@ -198,7 +201,7 @@ function stepTable(detail = false) {
     const heading = detail
       ? `<div class="step-title">${step.title}</div>`
       : `<button class="step-title" data-step="${i}" ${busy() ? "disabled" : ""} ${selected ? 'aria-current="step"' : ""}>${step.title}</button>`;
-    return `${groupHeading}<tbody class="step${selected && !detail ? " selected" : ""}" ${group ? `aria-labelledby="${groupId}"` : ""}>
+    return `${databaseRows(i, detail)}${groupHeading}<tbody class="step${selected && !detail ? " selected" : ""}" ${group ? `aria-labelledby="${groupId}"` : ""}>
       <tr>
         <th scope="rowgroup" class="step-number" rowspan="${span}"><span class="num">${i + 1}</span></th>
         <th scope="rowgroup" class="operation" rowspan="${span}">
@@ -220,6 +223,7 @@ function stepTable(detail = false) {
 }
 
 function renderSteps(scroll = false) {
+  renderFlow();
   $("#stepCount").textContent = (index + 1) + " / " + scenario.steps.length;
   $("#toggleAll").textContent = expanded ? "目視項目を折りたたむ" : "目視項目をすべて表示";
   $("#toggleAll").setAttribute("aria-pressed", expanded);
@@ -249,7 +253,7 @@ function renderContext() {
       : "未実行の手順です。参考用のサンプル画面を表示しています。";
   } else {
     content = `${icon(mode === "guided" ? "people" : "auto", 17)}
-      ${mode === "guided" ? "伴走モードでは、目視確認のある手順で一時停止します。" : "自動モードでは、全手順を実行して取得した値と期待値から合否を判定します。"}`;
+      ${mode === "guided" ? "伴走モードでは、目視確認のある手順で一時停止します。" : "自動モードでは、画面の値と実行条件から自動で合否を判定します。"}`;
   }
   $("#context").innerHTML = content;
   $("#viewTitle").textContent = phase === "review" ? "実行記録" : busy() ? "実行画面" : "画面プレビュー";
@@ -493,7 +497,8 @@ function startRun() {
   index = 0;
   expanded = false;
   phase = "running";
-  run = newRun(scenario, mode, layout, stepGroupsFor(scenario));
+  run = newRun(scenario, mode, layout, stepGroupsFor(scenario), executionSettings(scenario, savedSettings));
+  if (!prepareNextStep(run, scenario)) return finishRun(false);
   $("#workspace").classList.remove("drawer");
   renderTree();
   setView("movie");
@@ -502,7 +507,7 @@ function startRun() {
 }
 
 function advanceRun() {
-  if (index === scenario.steps.length - 1) return finishRun(false);
+  if (!prepareNextStep(run, scenario)) return finishRun(false);
   index++;
   phase = "running";
   view = "movie";
@@ -531,6 +536,7 @@ function resumeRun() {
 function finishRun(stopped) {
   movie.pause();
   cancelAnimationFrame(animation);
+  cleanupRun(run, scenario);
   run.ended = Date.now();
   run.stopped = stopped;
   phase = "review";
