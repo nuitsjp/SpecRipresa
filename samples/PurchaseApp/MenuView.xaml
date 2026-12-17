@@ -30,12 +30,14 @@
         <TextBlock Text="›" FontSize="22" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="#007D69"/>
       </Grid>
     </Button>
-    <!-- 承認者の画面は B-01 の実装（Issue #1 フェーズ5）で追加する。 -->
-    <Button x:Name="Inbox" Style="{StaticResource Card}" IsEnabled="False">
-      <StackPanel>
-        <TextBlock Text="承認待ち一覧" FontSize="18" FontWeight="Bold"/>
-        <TextBlock Text="申請内容を確認し、承認または差し戻します。" FontSize="14" FontWeight="Normal" Foreground="#52707B" Margin="0,4,0,0"/>
-      </StackPanel>
+    <Button x:Name="Inbox" Style="{StaticResource Card}" Background="#F2F8F7" BorderBrush="#7FB9AD">
+      <Grid>
+        <StackPanel>
+          <TextBlock Text="承認待ち一覧" FontSize="18" FontWeight="Bold"/>
+          <TextBlock Text="申請内容を確認し、承認または差し戻します。" FontSize="14" FontWeight="Normal" Foreground="#52707B" Margin="0,4,0,0"/>
+        </StackPanel>
+        <TextBlock Text="›" FontSize="22" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="#007D69"/>
+      </Grid>
     </Button>
     <Border BorderBrush="#DBE4E8" BorderThickness="0,1,0,0" Padding="0,16,0,0" Margin="0,8,0,0">
       <TextBlock FontSize="14" Foreground="#52707B" Text="承認経路　　青木 遥（申請者）　→　森 健太（承認者）"/>
