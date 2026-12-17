@@ -19,6 +19,9 @@ public interface IEvidenceRecorder : IDisposable
     void Pause();
     void Resume();
 
+    /// <summary>録画対象のウィンドウが最小化されていれば元に戻し、戻した画面が届くまで待つ。手順の操作の前に呼ぶ。</summary>
+    void Restore();
+
     /// <summary>指定した時刻（Stopwatch.GetTimestamp）より後の画面が届くまで待つ。</summary>
     void WaitForChange(long timestamp);
 

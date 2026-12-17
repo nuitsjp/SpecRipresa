@@ -132,7 +132,9 @@ public static class Runner
                 var step = feature.Steps[i];
                 var s = r.Steps[i];
                 string before = $"{s.Number:00}-before.png", after = $"{s.Number:00}-after.png";
-                recorder!.SaveStill(File(before));
+                // 最小化されたままでは画面が届かず、画像と動画が止まるため、操作の前に元に戻す。
+                recorder!.Restore();
+                recorder.SaveStill(File(before));
                 Update(() => { s.Start = recorder.Seconds; s.Before = before; });
                 Observation[] observations;
                 try
