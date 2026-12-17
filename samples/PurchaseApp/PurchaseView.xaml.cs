@@ -9,7 +9,7 @@ internal record Screen(string Role, string Status, string Item, string Amount, s
 
 public partial class PurchaseView : UserControl
 {
-    // アプリの画面として使うときに設定する。DemoExport は申請画面だけを単独で操作するため設定しない。
+    // アプリの画面として使うときに設定する。設定しないと申請画面だけを単独で動かす。
     private readonly Database? db;
     internal event Action? MenuRequested;
     private string number = "REQ-001";

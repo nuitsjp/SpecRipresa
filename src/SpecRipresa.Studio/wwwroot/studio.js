@@ -1,4 +1,5 @@
-// SpecRipresa Studio。mock/ と同じ画面構成で、仕様書の表示、実行、伴走モードの判定、実行履歴を扱う。
+// SpecRipresa Studio の画面。仕様書の表示、実行、伴走モードの判定、実行履歴を扱う。
+// データは api.js の api(path, body) で取得・変更する。Studio では C# が応え、モック（mock/）では模擬データが応える。
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
 const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -9,12 +10,6 @@ const iconButton = (action, name, label, attributes = "") =>
 const dateText = value => value ? new Date(value).toLocaleString("ja-JP", {
   year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
 }) : "";
-const api = async (path, body) => {
-  const response = await fetch("/api/" + path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
-  const text = await response.text();
-  if (!response.ok) throw new Error(text || response.statusText);
-  return text ? JSON.parse(text) : null;
-};
 const modeLabel = { guided: "伴走モード", auto: "自動モード" };
 const statusKey = { 合格: "ok", 不合格: "ng", エラー: "ng", 中断: "stopped" };
 const statusText = { ok: "合格", ng: "不合格", stopped: "中断" };
