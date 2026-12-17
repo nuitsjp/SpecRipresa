@@ -61,7 +61,7 @@ function completeStep(run, scenario, index) {
   }
   run.results.push({
     part: part.id, owner: part.owner,
-    number: index + 1, title: step.title, action: step.action, expected: step.expected,
+    number: scenario.numbers[index], title: step.title, action: step.action, expected: step.expected,
     startSeconds: index * sample.secondsPerStep, endSeconds: (index + 1) * sample.secondsPerStep,
     before: stillPath(step.from), after: stillPath(step.to),
     movie: "media/" + scenario.id + ".webm",
@@ -74,7 +74,7 @@ function completeStep(run, scenario, index) {
   if (switching) {
     const role = observed.after.role;
     recordProcedure(run, part, "account", "ok",
-      `${role}の${accountName(role)}に切り替えました。`, { step: index + 1 });
+      `${role}の${accountName(role)}に切り替えました。`, { startSeconds: index * sample.secondsPerStep });
   }
 }
 

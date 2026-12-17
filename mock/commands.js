@@ -42,8 +42,8 @@ function help() {
 }
 
 function editGroups(groups) {
-  const options = selected => scenario.steps.map((key, i) =>
-    `<option value="${i + 1}" ${i + 1 === selected ? "selected" : ""}>${i + 1}　${sample.steps[key].title}</option>`).join("");
+  const options = selected => scenario.steps.map((key, i) => !scenario.numbers[i] ? "" :
+    `<option value="${i + 1}" ${i + 1 === selected ? "selected" : ""}>${scenario.numbers[i]}　${sample.steps[key].title}</option>`).join("");
   const rows = groups.map((group, i) => `<div class="group-fields">
     <label>グループ名<input name="name" required maxlength="48" value="${escapeText(group.name)}" placeholder="例　申請内容を入力する"></label>
     <label>開始番号<select name="first">${options(group.first)}</select></label>
@@ -72,7 +72,7 @@ function editGroups(groups) {
   let free;
   form.oninput = () => {
     const entries = read();
-    free = scenario.steps.findIndex((_, i) => !entries.some(g => g.first <= i + 1 && i + 1 <= g.last)) + 1;
+    free = scenario.steps.findIndex((_, i) => scenario.numbers[i] && !entries.some(g => g.first <= i + 1 && i + 1 <= g.last)) + 1;
     $("#addGroup").disabled = !free;
     fields.forEach((row, i) => {
       const { name, first, last } = entries[i];
@@ -274,7 +274,7 @@ document.addEventListener("click", event => {
     const record = run.results[i];
     const checks = checksFor(record, run.mode);
     selectStep(i);
-    openDialog(`手順 ${i + 1}　${record.title}`, `<div class="dialog-body result-detail">
+    openDialog(`手順 ${scenario.numbers[i]}　${record.title}`, `<div class="dialog-body result-detail">
       <h3>${record.observed.after.page ? record.observed.after.page + "のサンプル値" : "WPF から取得した値"}</h3>
       ${observationTable(record)}
       <p>自動確認　${record.automated ? "合格" : "不合格"}　${dateText(record.completed)}</p>
