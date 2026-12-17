@@ -20,12 +20,12 @@ let layout = JSON.parse(localStorage.getItem(stateKey)) ?? initialLayout();
 if (!layout.paths["F-08"]) {
   layout.paths["F-08"] = layout.levels.map(level => scenarioById("F-08").path[sample.levels.indexOf(level)] ?? "");
 }
-let runs = JSON.parse(localStorage.getItem(historyKey)) ?? [];
+let runs = (JSON.parse(localStorage.getItem(historyKey)) ?? []).filter(record => !record.sampleRecord);
 if (runs.some(record => !record.mediaOwners)) {
   runs.forEach(retainErrorMedia);
   localStorage.setItem(historyKey, JSON.stringify(runs));
 }
-if (!runs.some(record => record.sampleRecord)) runs.push(sampleRun);
+runs.push(sampleRun);
 let scenario = scenarios.find(s => s.id === location.hash.slice(1)) ?? scenarios[0];
 let index = 0;
 let mode = "guided";
@@ -140,7 +140,7 @@ function verdictSummary(info, target) {
 }
 
 function observationTable(record) {
-  const { after, number, editable, canReview } = record.observed;
+  const { after, number, editable, canReview, canSendBack } = record.observed;
   const fields = after.page === "メニュー" ? [
     ["画面", after.page], ["操作する人", after.role], ["氏名", accountName(after.role)],
     ["メニュー項目", after.role === "承認者" ? "承認待ち一覧、決裁履歴" :
@@ -149,7 +149,8 @@ function observationTable(record) {
     ["操作する人", after.role], ["申請状態", after.status], ["申請番号", number.replace("申請番号　", "") || "未発行"],
     ["品名", after.item || "空欄"], ["金額", after.amount ? Number(after.amount).toLocaleString("ja-JP") + "円" : "空欄"],
     ["購入理由", after.purpose], ["差し戻し理由", after.comment], ["エラー", after.error],
-    ["申請内容", editable ? "編集可能" : "読み取り専用"], ["決裁ボタン", canReview ? "表示" : "非表示"]
+    ["申請内容", editable ? "編集可能" : "読み取り専用"], ["承認する", canReview ? "表示" : "非表示"],
+    ...(canSendBack === undefined ? [] : [["差し戻す", canSendBack ? "表示" : "非表示"]])
   ];
   return `<dl>${fields.filter(([, value]) => value).map(([key, value]) =>
     `<dt>${key}</dt><dd>${escapeText(value)}</dd>`).join("")}</dl>`;
@@ -168,7 +169,7 @@ function resultCell(result, selected, detail, i) {
   const { after } = result.observed;
   const amount = after.amount && Number(after.amount).toLocaleString("ja-JP") + "円";
   const field = stepOf(scenario, i).field;
-  const actual = after.page === "メニュー" ? after.role + "メニュー" : field ? after[field] : after.page || after.error || [after.status, amount].filter(Boolean).join("　");
+  const actual = result.finding ? result.finding.actual : after.page === "メニュー" ? after.role + "メニュー" : field ? after[field] : after.page || after.error || [after.status, amount].filter(Boolean).join("　");
   const showValues = phase === "review" && !detail;
   return `<span class="state ${status}">${icon(symbol, 14)}${label}</span>
     <p class="actual">${escapeText(actual)}</p>
@@ -240,7 +241,7 @@ function stepTable(detail = false) {
         <td class="expected" ${asking ? 'id="check-label-0"' : ""}>${step.expected}</td>
         <td class="outcome">${resultCell(result, selected, detail, i)}${asking ? checkChoices(0) : ""}</td>
       </tr>
-      ${result?.comment && (detail || selected) ? `<tr class="comment-row"><td colspan="4">判定コメント　${escapeText(result.comment)}</td></tr>` : ""}
+      ${result?.comment && detail ? `<tr class="comment-row"><td colspan="4">判定コメント　${escapeText(result.comment)}</td></tr>` : ""}
     </tbody>${verificationRow(i + 1, detail)}${after ? `<tbody class="lifecycle">${after}</tbody>` : ""}`;
   }).join("");
   return `<table class="procedure" aria-label="テスト手順">
@@ -285,7 +286,7 @@ function renderContext() {
       ${mode === "guided" ? "事前準備と事後処理は自動で進み、テスト本体とDB照合で判定を待ちます。" : "自動モードでは、画面の値と実行条件から自動で合否を判定します。"}`;
   }
   $("#context").innerHTML = content;
-  $("#viewTitle").textContent = phase === "review" ? "実行記録" : busy() ? "実行画面" : "画面プレビュー";
+  if (phase !== "review") $("#viewTitle").textContent = busy() ? "実行画面" : "画面プレビュー";
 }
 
 function renderGate() {
@@ -320,21 +321,72 @@ function refresh(scroll = false) {
   renderPlayer();
 }
 
+function evidenceVerdicts(result) {
+  if (result.preparation) return '<span class="state">事前準備・判定なし</span>';
+  const auto = result.automated ? "ok" : "ng";
+  const manual = result.checks[0];
+  return `<span class="state ${auto}">${icon(auto === "ok" ? "check" : "close", 14)}${result.finding ? escapeText(result.finding.automatedSubject) + "（自動）" : "自動確認　"}${verdictName[auto]}</span>
+    ${manual ? `<span class="state ${manual.verdict ?? "pending"}">${icon("eye", 14)}${result.finding ? escapeText(result.finding.manualSubject) + "（目視）" : "目視判定　"}${verdictName[manual.verdict] ?? "未判定"}</span>` : ""}`;
+}
+
+function evidenceComparison(result) {
+  const issue = result.finding;
+  if (!issue) return "";
+  return `<div class="finding">
+    <h3>${icon("flag", 16)}${escapeText(issue.title)}</h3>
+    <dl><dt>期待値</dt><dd>${escapeText(issue.expected)}</dd>
+      <dt>実際</dt><dd>${escapeText(issue.actual)}</dd></dl>
+  </div>`;
+}
+
 function renderEvidence(panel) {
+  panel.scrollTop = 0;
   const result = run.results[index];
+  const heading = $("#viewTitle");
+  heading.textContent = "実行記録";
   if (!result) {
     panel.textContent = "この手順は実行されていません。";
     return;
   }
-  const media = result.movie ? `<p>${result.owner}　操作動画</p>
-    <video controls muted playsinline src="${result.movie}#t=${result.startSeconds}"></video>
-    <details><summary>操作前の画像</summary><img alt="操作前" src="${result.before}"></details>
-    <details open><summary>操作後の画像</summary><img alt="操作後" src="${result.after}"></details>` :
-    '<p>このシナリオにエラーがないため、画像と動画は保存していません。</p>';
-  panel.innerHTML = `<h3>${result.owner}　${escapeText(result.title)}</h3>
-    <p><small>操作</small>${escapeText(result.action)}</p>
-    ${result.preparation ? "事前準備・判定なし" : `<p><small>期待値</small>${escapeText(result.expected)}</p>${observationTable(result)}`}
-    ${result.comment ? `<p><small>判定コメント</small>${escapeText(result.comment)}</p>` : ""}${media}`;
+  const number = scenario.numbers[index];
+  heading.textContent = `実行記録　${result.owner} ｜ ${number ? "手順 " + number : "事前準備"}`;
+  const negative = result.checks.some(c => c.verdict === "ng");
+  const comment = result.comment ? `<p class="review-note${negative ? " rejected" : ""}"><b>判定コメント</b>${escapeText(result.comment)}</p>` : "";
+  panel.innerHTML = `<div class="review-verdicts">${evidenceVerdicts(result)}</div>
+    ${evidenceComparison(result)}
+    ${result.finding ? "" : comment}
+    ${result.movie ? `<div class="evidence-tools">
+      <div class="switch" role="group" aria-label="証跡の表示">
+        <button data-proof="before">操作前</button>
+        <button data-proof="after">操作後</button>
+        <button data-proof="movie">${icon("film",14)}動画</button>
+      </div>
+      <button class="zoom-proof">${icon("expand",14)}拡大</button>
+    </div><div class="proof-frame"></div>` : '<p class="no-proof">このシナリオでは画像・動画を保存していません。</p>'}
+    ${result.finding ? comment : ""}
+    <details ${result.movie ? "" : "open"}><summary>操作後の画面から取得した値</summary>${observationTable(result)}</details>`;
+  if (!result.movie) return;
+  const frame = panel.querySelector(".proof-frame");
+  const tabs = panel.querySelectorAll("[data-proof]");
+  const zoom = panel.querySelector(".zoom-proof");
+  function display(type) {
+    for (const tab of tabs) tab.setAttribute("aria-pressed", tab.dataset.proof === type);
+    zoom.hidden = type === "movie";
+    if (type === "movie") {
+      const start = result.finding ? result.startSeconds + (result.endSeconds - result.startSeconds) * 0.8 : result.startSeconds;
+      frame.innerHTML = `<video controls muted playsinline preload="auto" aria-label="操作動画" src="${result.movie}#t=${start}"></video>`;
+      return;
+    }
+    const label = type === "after" ? "操作後" : "操作前";
+    const area = type === "after" && result.finding?.region;
+    const marker = area ? `<span class="missing-control" style="left:${area.x}%;top:${area.y}%;width:${area.width}%;height:${area.height}%"></span>` : "";
+    const picture = `<div class="proof-image"><img alt="${escapeText(result.title)}・${label}" src="${result[type]}">${marker}</div>
+      ${area ? '<div class="marker-note">赤い点線はボタンが表示されるはずの位置です。</div>' : ""}`;
+    frame.innerHTML = picture;
+    zoom.onclick = () => openDialog(result.title + "　" + label, `<div class="dialog-body">${picture}</div>`, "proof-dialog");
+  }
+  for (const tab of tabs) tab.onclick = () => display(tab.dataset.proof);
+  display("after");
 }
 
 function renderPlayer() {
@@ -560,7 +612,7 @@ function loadScenario(next, record = null) {
   if (location.hash.slice(1) !== next.id || location.search.includes("db=")) {
     const url = new URL(location.href);
     url.searchParams.delete("db");
-    url.hash = next.id;
+    url.hash = record?.sampleRecord ? "sample" : next.id;
     history.replaceState(null, "", url);
   }
   showWorkspace();
@@ -639,7 +691,7 @@ function finishRun(stopped) {
   if ($("#viewer").classList.contains("enlarged")) commands.expand();
   retainErrorMedia(run);
   runs.unshift(run);
-  localStorage.setItem(historyKey, JSON.stringify(runs));
+  localStorage.setItem(historyKey, JSON.stringify(runs.filter(record => !record.sampleRecord)));
   view = "after";
   renderTree();
   showResult();
