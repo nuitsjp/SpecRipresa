@@ -14,8 +14,8 @@
 | --- | --- | --- |
 | SpecRipresa.Core | シナリオ・手順・期待値・判定結果・呼び出し関係の型、DB 照合の比較、拡張用インターフェース（`ISystemFactory`、`IEvidenceRecorder`） | なし |
 | SpecRipresa.Runner | 実行順序の展開、事前・事後処理、条件確認、伴走時の停止と再開、失敗・中断時の後処理、証跡の切り出し | Core |
-| SpecRipresa.Wpf.Friendly | Friendly で WPF アプリを起動・接続・終了する補助。画面ごとの操作は利用製品が書く | Core |
-| SpecRipresa.Capture | Windows Graphics Capture による録画と操作前後の画像 | Core |
+| SpecRipresa.Wpf.Friendly | Friendly で WPF アプリを起動・接続・終了する補助と、.NET 9 以降で必要な MessagePack のシリアライザー（[技術検証](phase3.md)）。画面ごとの操作は利用製品が書く | Core |
+| SpecRipresa.Capture | Windows Graphics Capture による録画と操作前後の画像。`net10.0-windows10.0.22621.0` を対象にし、動画の書き出しに FFmpeg を使う | Core |
 | SpecRipresa.Studio | ローカル Web サーバー、ブラウザー UI（モックの HTML・JS を移植）、CLI 引数、実行履歴の保存 | Core、Runner |
 | samples/PurchaseApp | テスト対象の WPF アプリ | なし |
 | samples/PurchaseTests | 備品購入のテスト仕様書。システムクラスとシナリオを定義し、`SpecRipresaHost.Run` を呼ぶ実行ファイル | Studio、Wpf.Friendly、Capture |
