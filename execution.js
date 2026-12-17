@@ -5,7 +5,7 @@ const procedureNames = {
 };
 const scenarioById = id => scenarios.find(s => s.id === id);
 const yen = value => value ? Number(value).toLocaleString("ja-JP") + "円" : "未登録";
-const screenLabel = view => [view.role, view.status, view.amount && yen(view.amount)].filter(Boolean).join("・");
+const screenLabel = view => [view.role, view.page, view.status, view.amount && yen(view.amount)].filter(Boolean).join("・");
 const requestNumber = view => view.status === "下書き" ? "" : "REQ-001";
 const stepPart = (scenario, number) => scenario.program.find(op => op.number === number).part;
 

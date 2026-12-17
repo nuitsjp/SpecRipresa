@@ -268,7 +268,7 @@ document.addEventListener("click", event => {
     const checks = checksFor(record, run.mode);
     selectStep(i);
     openDialog(`手順 ${i + 1}　${record.title}`, `<div class="dialog-body result-detail">
-      <h3>WPF から取得した値</h3>
+      <h3>${record.observed.after.page ? "一覧画面のサンプル値" : "WPF から取得した値"}</h3>
       ${observationTable(record)}
       <p>自動確認　${record.automated ? "合格" : "不合格"}　${dateText(record.completed)}</p>
       ${checks.length ? `<h3>目視確認</h3>${checks.map(c => `<p><span class="verdict ${verdictColor[c.verdict] ?? ""}">${verdictName[c.verdict] ?? "未判定"}</span>${escapeText(c.text)}</p>`).join("")}` : ""}
