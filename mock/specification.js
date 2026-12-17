@@ -9,7 +9,6 @@
   const named = { ...blank, item };
   const priced = { ...named, amount };
   const filled = { ...priced, purpose };
-  const applicationSteps = ["enterItem", "enterAmount", "enterPurpose", "submit"];
   const applicationGroups = [
     { name: "申請内容を入力する", first: 1, last: 3 },
     { name: "申請を提出する", first: 4, last: 4 }
@@ -25,6 +24,13 @@
   const accepted = { ...reviewed, status: "承認済み" };
   const missing = { ...filled, item: "" };
   const zero = { ...filled, amount: "0" };
+  const approval = (from, to, price) => ({
+    title: "申請を承認する", from, to,
+    action: "森 健太が「承認する」を押す。",
+    expected: Number(price).toLocaleString("ja-JP") + "円で承認済みになり、決裁ボタンが消える。",
+    checks: ["「承認済み」の文字が背景と重ならず、はっきり読める。", "決裁ボタンが消えた後も品名と金額を読み取れる。"],
+    script: [["Approve"]]
+  });
 
   globalThis.specification = {
     title: "備品購入申請",
@@ -44,58 +50,81 @@
         goal: "申請者が備品の購入を申請し、承認者が決裁した結果を申請者が確認できること。",
         given: "青木 遥が新規申請を開いている。見積書の金額は38,500円。",
         outcome: "申請番号 REQ-001 は承認済みになり、申請者は内容を変更できない。",
-        stepGroups: applicationGroups,
-        steps: [...applicationSteps, "inspect", "approve", "confirm"]
+        setup: { view: "blank" },
+        flow: [
+          { call: "F-01" },
+          { db: "quote", source: "F-01", amount },
+          "inspect",
+          { call: "F-04", source: "F-01", amount },
+          "confirm"
+        ]
       },
       {
         id: "B-02", path: ["備品購入"], title: "差し戻し後の再申請",
         goal: "金額の相違を指摘された申請者が、理由を読んで修正し、同じ申請番号で承認を受けられること。",
         given: "青木 遥は38,500円で申請済み。森 健太が持つ見積書の金額は35,800円。",
         outcome: "申請番号 REQ-001 は35,800円で承認済みになる。",
-        steps: ["inspect", "sendBack", "readComment", "correct", "resubmit", "reinspect", "accept", "finish"]
+        setup: { view: "submitted" },
+        flow: [
+          "inspect",
+          { call: "F-05" },
+          { db: "quote", source: "F-05", amount: corrected },
+          { call: "F-07", source: "F-05", amount: corrected },
+          { call: "F-04", source: "F-07", amount: corrected },
+          "finish"
+        ]
       },
       {
-        id: "F-01", path: ["備品購入", "購入申請"], title: "新規申請を提出する",
+        id: "F-01", short: "新規申請", path: ["備品購入", "購入申請"], title: "新規申請を提出する",
         goal: "必須項目が揃った申請に番号が付き、承認待ちになること。",
         given: "青木 遥が新規申請を開いている。", outcome: "申請番号 REQ-001 が発行される。",
-        stepGroups: applicationGroups,
-        steps: applicationSteps
+        localGroups: applicationGroups,
+        setup: { view: "blank" },
+        flow: ["enterItem", "enterAmount", "enterPurpose", "submit"]
       },
       {
         id: "F-02", path: ["備品購入", "購入申請"], title: "品名の未入力を検出する",
         goal: "品名が空欄の申請を止め、他の入力を残したまま修正できること。",
         given: "金額と購入理由だけを入力している。", outcome: "品名を補って提出すると承認待ちになる。",
-        steps: ["missingItem", "fixItem", "submit"]
+        setup: { view: "missing" },
+        flow: ["missingItem", "fixItem", "submit"]
       },
       {
         id: "F-03", path: ["備品購入", "購入申請"], title: "金額の下限を確認する",
         goal: "0円の申請を受け付けず、金額を1円に直すと提出できること。",
         given: "品名と購入理由を入力し、金額を0円にしている。", outcome: "1円の申請が承認待ちになる。",
-        steps: ["invalidAmount", "minimum", "submitMinimum"]
+        setup: { view: "zero" },
+        flow: ["invalidAmount", "minimum", "submitMinimum"]
       },
       {
-        id: "F-04", path: ["備品購入", "承認・差し戻し"], title: "申請を承認する",
+        id: "F-04", short: "承認", path: ["備品購入", "承認・差し戻し"], title: "申請を承認する",
         goal: "承認者が申請内容を確認して決裁し、二重に承認できなくなること。",
-        given: "申請番号 REQ-001 が承認待ちになっている。", outcome: "承認済みになり、決裁用のボタンが消える。",
-        steps: ["inspect", "approve"]
+        given: "森 健太が承認待ちの申請を開き、申請番号と金額が見積書に一致している。", outcome: "承認済みになり、決裁用のボタンが消える。",
+        setup: { view: "reviewing", quote: amount },
+        inputs: { number: "REQ-001", amount },
+        flow: [{ byAmount: { [amount]: "approve", [corrected]: "accept" } }]
       },
       {
-        id: "F-05", path: ["備品購入", "承認・差し戻し"], title: "理由を添えて差し戻す",
+        id: "F-05", short: "差し戻し", path: ["備品購入", "承認・差し戻し"], title: "理由を添えて差し戻す",
         goal: "申請者が差し戻された理由を読んで、直すべき項目を特定できること。",
         given: "森 健太が承認待ちの申請を開いている。", outcome: "青木 遥が差し戻し理由を読み、内容を編集できる。",
-        steps: ["sendBack", "readComment"]
+        setup: { view: "reviewing" },
+        flow: ["sendBack", "readComment"]
       },
       {
         id: "F-06", path: ["備品購入", "承認・差し戻し"], title: "差し戻し理由を必須にする",
         goal: "理由を書かずに差し戻そうとしても、申請が承認待ちのまま残ること。",
         given: "森 健太が承認待ちの申請を開き、理由欄を空にしている。", outcome: "理由を入力した後に差し戻しが成立する。",
-        steps: ["missingComment", "fixComment"]
+        setup: { view: "reviewing" },
+        flow: ["missingComment", "fixComment"]
       },
       {
-        id: "F-07", path: ["備品購入", "再申請"], title: "金額を修正して再申請する",
+        id: "F-07", short: "再申請", path: ["備品購入", "再申請"], title: "金額を修正して再申請する",
         goal: "差し戻し理由に従って金額だけを修正し、同じ番号で再提出できること。",
         given: "青木 遥が差し戻された申請を開いている。", outcome: "品名と購入理由が保持され、修正後の金額で承認待ちになる。",
-        steps: ["correct", "resubmit", "reinspect"]
+        setup: { view: "revising", quote: corrected },
+        inputs: { number: "REQ-001", amount: corrected },
+        flow: ["correct", "resubmit", "reinspect"]
       }
     ],
     views: {
@@ -136,20 +165,14 @@
         script: [["Submit"]]
       },
       inspect: {
-        title: "承認者が内容を確認する", from: "submitted", to: "reviewing",
+        title: "承認者が内容を確認する", short: "承認者に切替", from: "submitted", to: "reviewing",
         action: "右上で森 健太に切り替え、品名と金額を見積書と照合する。",
         expected: "品名と金額38,500円が保持され、「承認する」と「差し戻す」が表示される。",
         script: [["SwitchRole"]]
       },
-      approve: {
-        title: "申請を承認する", from: "reviewing", to: "approved",
-        action: "森 健太が「承認する」を押す。",
-        expected: "状態が「承認済み」に変わり、承認と差し戻しの操作ができなくなる。",
-        checks: ["「承認済み」の文字が背景と重ならず、はっきり読める。", "決裁ボタンが消えた後も品名と金額を読み取れる。"],
-        script: [["Approve"]]
-      },
+      approve: approval("reviewing", "approved", amount),
       confirm: {
-        title: "申請者が結果を確認する", from: "approved", to: "confirmed",
+        title: "申請者が結果を確認する", short: "結果確認", from: "approved", to: "confirmed",
         action: "申請者の青木 遥に切り替え、申請番号 REQ-001 を確認する。",
         expected: "38,500円で承認済みになり、申請内容が読み取り専用で表示される。",
         script: [["SwitchRole"]]
@@ -186,14 +209,9 @@
         checks: ["修正前の金額が残っておらず、35,800円と読み取れる。"],
         script: [["SwitchRole"]]
       },
-      accept: {
-        title: "修正内容を承認する", from: "reviewed", to: "accepted",
-        action: "森 健太が「承認する」を押す。",
-        expected: "35,800円の申請が「承認済み」になる。",
-        script: [["Approve"]]
-      },
+      accept: approval("reviewed", "accepted", corrected),
       finish: {
-        title: "再申請の結果を確認する", from: "accepted", to: "finished",
+        title: "再申請の結果を確認する", short: "結果確認", from: "accepted", to: "finished",
         action: "青木 遥に切り替え、申請番号と承認結果を確認する。",
         expected: "申請番号 REQ-001 が35,800円で承認済みと表示される。",
         script: [["SwitchRole"]]

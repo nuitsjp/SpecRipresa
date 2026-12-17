@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import "../mock/specification.js";
+import "../mock/composition.js";
 
 process.chdir(fileURLToPath(new URL("../", import.meta.url)));
 const spec = globalThis.specification;
@@ -16,19 +17,23 @@ const lines = [
   "",
   spec.description,
   "",
-  "各シナリオは独立しています。前提に示した状態から開始し、他のシナリオの結果は引き継ぎません。",
-  "自動モードは全手順を実行し、画面の値や申請状態などの自動確認だけで合否を決めます。",
+  "単独実行では事前処理でテストDBを準備し、終了時に申請と見積書を削除します。呼び出し先は標準で両方を省略し、前提条件と事後条件は毎回確認します。",
+  "画面操作だけに番号を付けます。DBの行は操作の合間に実行する処理です。モックは実行ごとにメモリ上のテストデータを使います。",
+  "自動モードでは画面の値と実行条件から合否を決めます。どちらのモードでも、前提条件や事後条件が合わない場合は後続の操作を止めます。",
   "「目視」の行は伴走モード専用です。該当する手順で一時停止し、担当者が画像や動画を見て判定します。",
   ""
 ];
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 const ids = new Set();
 const usedViews = new Set();
+const yen = amount => Number(amount).toLocaleString("ja-JP") + "円";
 for (const group of spec.groups) {
   const name = spec.levels[group.path.length - 1];
   lines.push("#".repeat(group.path.length + 1) + " " + name + "　" + group.path.at(-1), "", group.description, "");
   for (const scenario of spec.scenarios.filter(s => same(s.path, group.path))) {
-    const { id, title, goal, given, outcome, steps } = scenario;
+    const { id, title, goal, given, outcome, steps, parts, setup } = scenario;
+    const view = spec.views[setup.view];
+    const preparation = [view.role, view.status, view.amount && yen(view.amount), setup.quote && "見積金額 " + yen(setup.quote)].filter(Boolean);
     assert(!ids.has(id) && /^[A-Z]-\d{2}$/.test(id), id);
     ids.add(id);
     lines.push(
@@ -36,7 +41,9 @@ for (const group of spec.groups) {
       "",
       "**目的**　" + goal,
       "",
-      "**前提**　" + given,
+      "**事前処理**　テストDBを初期化し、次の状態で開始する。 " + preparation.join("・"),
+      "",
+      "**前提条件**　" + given,
       "",
       "| 番号 | 操作 | 期待値 | 結果 |",
       "| ---: | --- | --- | --- |"
@@ -50,6 +57,17 @@ for (const group of spec.groups) {
     }
     let previous;
     for (const [index, key] of steps.entries()) {
+      for (const part of parts) {
+        if (part.kind === "db" && part.after === index) {
+          lines.push(`| DB | 見積金額を登録する | ${part.source} の申請番号に ${yen(part.amount)} が紐づく。 | |`);
+        }
+        if (part.kind === "call" && part.first === index + 1) {
+          const target = spec.scenarios.find(s => s.id === part.owner);
+          const input = part.source ? `　申請番号は ${part.source} から取得。期待金額 ${yen(part.amount)}。` : "";
+          const how = part.setup ? "事前処理を実行" : "状態を引き継ぐ";
+          lines.push(`| | **[${part.owner}　${target.title}](../mock/index.html#${part.owner})** | ${how}。${input} | |`);
+        }
+      }
       const group = scenario.stepGroups?.find(g => g.first === index + 1);
       if (group) {
         const range = group.first === group.last ? group.first : group.first + "〜" + group.last;
@@ -65,7 +83,8 @@ for (const group of spec.groups) {
       lines.push("| " + (index + 1) + " | **" + step.title + "**<br>" + step.action + " | " + step.expected + " | |");
       for (const check of step.checks ?? []) lines.push("| | | **目視**　" + check + " | |");
     }
-    lines.push("", "**終了時の状態**　" + outcome, "",
+    lines.push("", "**事後条件**　" + outcome, "",
+      "**事後処理**　単独実行時にテストDBの申請と見積書を削除する。", "",
       "[操作動画を開く](../mock/media/" + id + ".webm) ・ [モックで確認する](../mock/index.html#" + id + ")", "");
   }
 }

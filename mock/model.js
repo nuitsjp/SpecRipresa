@@ -35,10 +35,11 @@ function buildTree(layout, search) {
   return root;
 }
 
-function newRun(scenario, mode, layout, stepGroups) {
+function newRun(scenario, mode, layout, stepGroups, settings) {
   return {
     scenario: scenario.id, title: scenario.title, mode,
-    path: groupsFor(layout, scenario.id), stepGroups, started: Date.now(), results: []
+    path: groupsFor(layout, scenario.id), stepGroups, settings, started: Date.now(),
+    cursor: 0, procedures: [], outputs: {}, results: []
   };
 }
 
@@ -47,7 +48,11 @@ function completeStep(run, scenario, index) {
   const step = stepOf(scenario, index);
   const observed = globalThis.observations[scenario.steps[index]];
   const expected = sample.views[step.to];
+  const part = scenario.parts[stepPart(scenario, index + 1)];
+  run.state.screen = { ...observed.after };
+  run.state.number = observed.number.replace("申請番号　", "");
   run.results.push({
+    part: part.id, owner: part.owner,
     number: index + 1, title: step.title, action: step.action, expected: step.expected,
     startSeconds: index * sample.secondsPerStep, endSeconds: (index + 1) * sample.secondsPerStep,
     before: "media/" + step.from + ".png", after: "media/" + step.to + ".png",
@@ -69,7 +74,7 @@ function summary(run) {
   const held = checks.filter(c => c.verdict === "hold").length;
   const skipped = checks.filter(c => !c.verdict).length;
   const unresolved = held + skipped;
-  const failed = rejected > 0 || run.results.some(r => !r.automated);
+  const failed = run.failure || rejected > 0 || run.results.some(r => !r.automated);
   const status = run.stopped ? "stopped" : failed ? "ng" : unresolved ? "pending" : "ok";
   return { status, rejected, held, skipped, unresolved, confirmed: checks.length - unresolved, auto: run.results.filter(r => r.automated).length };
 }
