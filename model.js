@@ -59,6 +59,8 @@ function completeStep(run, scenario, index) {
     run.state.screen = { ...observed.after };
     run.state.number = observed.number.replace("申請番号　", "");
   }
+  const editable = !expected.page && expected.role === "申請者" && ["下書き", "差し戻し"].includes(expected.status);
+  const canReview = !expected.page && expected.role === "承認者" && expected.status === "承認待ち";
   run.results.push({
     part: part.id, owner: part.owner,
     number: scenario.numbers[index], title: step.title, action: step.action, expected: step.expected,
@@ -67,7 +69,8 @@ function completeStep(run, scenario, index) {
     movie: "media/" + scenario.id + ".webm",
     observed, preparation: switching, automated: switching ? null :
       Object.entries(expected).every(([k, value]) => observed.after[k] === value)
-      && (!scenarioById(part.owner).compareRequest || !observed.editable),
+      && run.state.number === requestNumber(expected)
+      && observed.editable === editable && observed.canReview === canReview,
     completed: Date.now(),
     checks: switching ? [] : checksFor(step, run.mode).map(text => ({ text, verdict: null }))
   });
@@ -91,7 +94,8 @@ function summary(run) {
   const unresolved = skipped;
   const failed = run.failure || rejected > 0 || run.results.some(r => r.automated === false);
   const status = run.stopped ? "stopped" : failed ? "ng" : unresolved ? "pending" : "ok";
-  return { status, rejected, skipped, unresolved, confirmed: checks.length - unresolved, auto: run.results.filter(r => r.automated).length };
+  const auto = run.results.filter(r => r.automated).length + (run.database?.differences.length === 0 ? 1 : 0);
+  return { status, rejected, skipped, unresolved, confirmed: checks.length - unresolved, auto };
 }
 
 function reviewIndex(record) {

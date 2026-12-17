@@ -3,7 +3,7 @@ const flowLabels = { ok: "完了", ng: "不合格", skip: "省略", pending: "�
 const flowSettings = () => run ? run.settings : executionSettings(scenario, savedSettings);
 
 function partTitle(part) {
-  if (!scenario.preparations && part.kind === "setup") return "事前準備・事後処理";
+  if (!scenario.preparations && part.kind === "setup") return run ? "業務開始時の状態" : "事前準備・事後処理";
   if (!scenario.preparations && part.kind === "cleanup") return "実行終了";
   if (part.kind === "verify") return scenario.verification.action + "後のDB照合";
   if (part.kind === "call") return scenarioById(part.owner).title;
@@ -80,7 +80,7 @@ function openFlow(selected) {
   const pane = form.querySelector(".flow-pane");
   function show(part) {
     const first = part.menuStep ?? part.first;
-    const number = scenario.numbers[first - 1] + (first === part.last ? "" : "〜" + scenario.numbers[part.last - 1]);
+    const number = first && scenario.numbers[first - 1] + (first === part.last ? "" : "〜" + scenario.numbers[part.last - 1]);
     for (const button of $$(".flow-list button")) button.setAttribute("aria-current", Number(button.dataset.node) === part.id ? "step" : "false");
     pane.innerHTML = `<div class="node-caption">${part.kind === "call" ? part.owner : part.kind === "db" ? "DB" : scenario.id}
       ${part.first ? "　手順 " + number : ""}</div>
@@ -143,6 +143,7 @@ function openFlow(selected) {
     localStorage.setItem(settingsKey, JSON.stringify(savedSettings));
     modal.close();
     renderSteps(true);
+    renderPlayer();
     notify("実行設定を保存しました");
   };
 }
@@ -159,7 +160,8 @@ function partStatus(part) {
   if (part.first) {
     const results = run.results.slice(part.first - 1, part.last);
     if (busy() && view !== "database" && part.first <= index + 1 && index + 1 <= part.last) return "active";
-    if (run.stopped && events.length && !events.some(e => e.kind === "post")) return "stopped";
+    const incomplete = part.kind === "call" && events.length && !events.some(e => e.kind === "post");
+    if (run.stopped && (incomplete || results.some(r => r.checks.some(c => !c.verdict)))) return "stopped";
     if (results.length !== part.last - part.first + 1) return "idle";
     return summary({ mode: run.mode, results }).status;
   }
@@ -220,7 +222,7 @@ function flowContent(part, settings) {
     case "setup": {
       const views = [...new Set(scenarios.map(s => s.setup.view))];
       const calls = scenario.parts.filter(p => p.kind === "call");
-      const inputs = `<label class="setting-field">申請データ
+      const inputs = `<label class="setting-field">初期データ
           <select name="view" aria-label="初期データ">${views.map(key =>
             `<option value="${key}" ${key === settings.setup.view ? "selected" : ""}>${calls.length ? screenLabel(sample.views[key]) : dataLabel(sample.views[key])}</option>`).join("")}</select>
         </label>
@@ -233,8 +235,7 @@ function flowContent(part, settings) {
           </details>`;
       }
       const account = target.preparations.find(action => action.kind === "account");
-      return `<p>単独実行では次の順に準備します。業務から呼び出す場合は、業務側で手順ごとに実行・省略を選べます。</p>
-        <h4 class="prep-subtitle">1　DB初期化</h4>${inputs}
+      return `<h4 class="prep-subtitle">1　DB初期化</h4>${inputs}
         <h4 class="prep-subtitle">2　アカウント切り替え</h4>
         <p>${account.role}の${accountName(account.role)}でメニューを開きます。</p>`;
     }

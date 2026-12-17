@@ -11,7 +11,7 @@
   function navigate(key, from, to, title, action, expected, short) {
     steps[key] = { from, to, title, short, action, expected };
     const after = views[to];
-    globalThis.observations[key] = { after, number: after.status === "下書き" ? "" : "申請番号　REQ-001",
+    globalThis.observations[key] = { after: { ...after }, number: after.status === "下書き" ? "" : "申請番号　REQ-001",
       editable: !after.page && ["blank", "revising", "missing", "zero"].includes(to), canReview: ["reviewing", "reviewed"].includes(to) };
   }
   // メニューに戻っても、申請の状態と利用者は次の機能へ引き継ぐ。
@@ -49,9 +49,10 @@
     byId(id).setup.view = key + "Menu";
   }
   byId("F-01").given = "青木 遥が申請者メニューを開いている。";
-  byId("B-01").given = byId("F-01").given + "見積書の金額は38,500円。";
+  byId("B-01").given = byId("F-01").given + "申請後に38,500円の見積書を登録する。";
   byId("F-02").given = "青木 遥の下書きに金額と購入理由だけが保存されている。";
   byId("F-03").given = "青木 遥の下書きに品名と購入理由があり、金額は0円で保存されている。";
+  byId("B-02").given = "森 健太が承認者メニューを開いている。青木 遥の申請額は38,500円、見積額は35,800円。";
   byId("F-01").flow = ["openMine", "startApplication", ...byId("F-01").flow, "back_submitted"];
   for (const g of byId("F-01").localGroups) { g.first += 2; g.last += 2; }
   byId("F-02").flow = ["openMissing", ...byId("F-02").flow, "back_submitted"];
@@ -100,7 +101,7 @@
     id: "F-08", short: "結果照会", path, title: "申請者が承認結果を照会する",
     goal: "承認された申請を一覧から開き、申請番号と決裁金額が正しく、内容を編集できないことを確かめる。",
     given: "森 健太が承認した申請を、青木 遥が自分のアカウントで照会できる。",
-    outcome: "同じ申請番号の詳細に承認済みの金額が表示され、申請内容は読み取り専用になる。",
+    outcome: "承認済みの金額を読み取り専用の詳細で確認し、申請者メニューに戻る。",
     setup: { view: "confirmedMenu" }, inputs: { number: "REQ-001", amount: "38500" },
     compareRequest: true,
     flow: [byAmount("checkMine", "checkRevised"), byAmount("confirm", "finish"), byAmount("back_confirmed", "back_finished")]

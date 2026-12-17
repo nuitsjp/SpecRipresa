@@ -22,7 +22,7 @@ function composeScenario(spec, scenario) {
       const node = call ?? part("setup", { owner: definition.id });
       for (const action of definition.preparations) {
         const op = { ...action, part: node.id };
-        // メニューでの利用者切り替えは動画と目視判定にも含める。
+        // 利用者の切り替えは動画に含め、手順番号と目視判定の対象から外す。
         if (action.kind === "account" && steps.length) {
           const previous = spec.steps[steps.at(-1)].to;
           if (spec.views[previous].role !== action.role) op.number = steps.push(spec.menuSwitches[previous]);

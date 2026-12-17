@@ -2,6 +2,7 @@
 .flow-link { gap:5px; white-space:nowrap; }
 .flow-list b { font:600 12px/1.5 "Segoe UI",sans-serif; color:var(--blue); }
 .flow-list .db i,.flow-list .db b { color:var(--teal); }
+.failure-view .flow-error { display:none; }
 .run-banner .flow-error { color:#ad2038; margin-left:0; }
 .run-banner .flow-error:hover,.flow-link:hover,.node-actions button:hover { text-decoration:underline; }
 .procedure-status { display:inline-flex; align-items:center; color:var(--sub); flex:none; background:#eaf0f7; padding:1px 7px; font-size:11.5px; border-radius:5px; font-weight:550; white-space:nowrap; }
@@ -44,7 +45,7 @@ dialog.flow-dialog { width:min(948px,95vw); }
 .procedure .lifecycle { background:#f5f8fc; color:var(--sub); font-size:12px; }
 .procedure .lifecycle th { font-weight:500; }
 .procedure .lifecycle :is(th,td) { padding-block:5px; vertical-align:middle; }
-.lifecycle button { display:inline; font:inherit; color:inherit; }
+.lifecycle button { display:inline-flex; gap:4px; align-items:center; font:inherit; color:inherit; }
 .lifecycle button:enabled:hover { text-decoration:underline; }
 .lifecycle .current-prep { background:#e2edff; color:var(--blue); }
 .procedure .lifecycle .phase-label { text-align:center; padding-inline:0; }
