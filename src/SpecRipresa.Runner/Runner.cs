@@ -8,7 +8,7 @@ namespace SpecRipresa;
 public delegate Judgment Judge(string target, CancellationToken token);
 
 /// <summary>
-/// 機能を単独で実行する。順序は 事前処理 → 前提条件 → 手順（自動確認・判定）→ DB 照合 → 事後条件 → 事後処理。
+/// シナリオを実行する。呼び出しごとに 準備 → 事前処理 → 前提条件 → 手順（自動確認・判定）→ DB 照合 → 事後条件 → 事後処理 の順に進める。
 /// 記録の変更は record をロックして行うため、実行中の記録を別のスレッドから読める。
 /// </summary>
 public static class Runner
@@ -41,7 +41,9 @@ public static class Runner
         TSystem system = default!;
         IEvidenceRecorder? recorder = null;
         bool started = false, cancelled = false, error = false;
-        double end = 0;
+        int current = -1;                              // 実行中の呼び出し。最後まで進めば -1
+        var cleaned = new bool[plan.Calls.Count];      // 事後処理を実行した（または試みた）呼び出し
+        foreach (var call in plan.Calls) call.Output.Clear();
 
         Judgment Wait(string target)
         {
@@ -82,33 +84,56 @@ public static class Runner
             if (r.Status == "ng") throw new StopRun(failure);
         }
 
-        try
+        // 呼び出しの事後処理をすべて試みる。失敗しても残りの事後処理は続ける。
+        bool Cleanup(int index)
         {
-            try
+            cleaned[index] = true;
+            bool ok = true;
+            var cleanups = plan.Calls[index].Feature.Cleanups;
+            for (int i = 0; i < cleanups.Count; i++)
             {
-                system = factory.Start();
-                started = true;
-                recorder = factory.Record(system, directory);
+                var r = record.Calls[index].After[i + 1];
+                try { cleanups[i].Run(system); Update(() => r.Status = "ok"); }
+                catch (Exception e) { ok = false; Update(() => { r.Status = "ng"; r.Error = Message(e); }); }
             }
-            catch (Exception e)
-            {
-                throw new StopRun("アプリを起動できませんでした。" + Message(e), infrastructure: true);
-            }
-            for (int i = 0; i < plan.Preparations.Count; i++)
-            {
-                token.ThrowIfCancellationRequested();
-                var preparation = plan.Preparations[i];
-                Procedure(record.Before[i], () => preparation.Run(system), $"事前処理「{preparation.Title}」を実行できませんでした。");
-            }
-            Condition(record.Before[^1], plan.Given, "前提条件を満たしていません。");
+            return ok;
+        }
 
-            foreach (var step in plan.Steps)
+        void Call(int index)
+        {
+            var call = plan.Calls[index];
+            var feature = call.Feature;
+            var r = record.Calls[index];
+            string name = plan.Calls.Count > 1 ? $"{feature.Id} の" : "";
+            Update(() => r.Start = recorder!.Seconds);
+
+            for (int i = 0; i < call.Setups.Count; i++)
             {
                 token.ThrowIfCancellationRequested();
-                var r = record.Steps[step.Number - 1];
-                string before = $"{step.Number:00}-before.png", after = $"{step.Number:00}-after.png";
-                recorder.SaveStill(File(before));
-                Update(() => { r.Start = recorder.Seconds; r.Before = before; });
+                var setup = call.Setups[i];
+                Procedure(r.Setups[i], () => setup.Run(system), $"準備「{setup.Title}」を実行できませんでした。");
+            }
+            var input = call.Value();
+            feature.Bind(input);
+            if (input is not None) Update(() => r.Input = input);
+
+            for (int i = 0; i < feature.Preparations.Count; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                var preparation = feature.Preparations[i];
+                if (!r.Before[i].Enabled) continue;
+                Procedure(r.Before[i], () => preparation.Run(system), $"{name}事前処理「{preparation.Title}」を実行できませんでした。");
+            }
+            Condition(r.Before[^1], feature.Given, $"{name}前提条件を満たしていません。");
+
+            for (int i = 0; i < feature.Steps.Count; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                var step = feature.Steps[i];
+                var s = r.Steps[i];
+                string before = $"{s.Number:00}-before.png", after = $"{s.Number:00}-after.png";
+                recorder!.SaveStill(File(before));
+                Update(() => { s.Start = recorder.Seconds; s.Before = before; });
                 Observation[] observations;
                 try
                 {
@@ -120,16 +145,16 @@ public static class Runner
                 }
                 catch (Exception e)
                 {
-                    Update(() => { r.Status = "ng"; r.Error = Message(e); r.End = recorder.Seconds; });
-                    throw new StopRun($"手順 {step.Number} の操作または確認ができませんでした。");
+                    Update(() => { s.Status = "ng"; s.Error = Message(e); s.End = recorder.Seconds; });
+                    throw new StopRun($"手順 {s.Number} の操作または確認ができませんでした。");
                 }
                 bool automatic = observations.All(o => o.Passed);
-                Update(() => { r.After = after; r.End = recorder.Seconds; r.Observations = observations; });
+                Update(() => { s.After = after; s.End = recorder.Seconds; s.Observations = observations; });
                 // 伴走モードでは判定を受け取るまで結果を確定しない。
-                var judgment = record.Mode == Guided ? Wait("step-" + step.Number) : null;
-                Update(() => { r.Judgment = judgment; r.Status = automatic && judgment?.Passed != false ? "ok" : "ng"; });
+                var judgment = record.Mode == Guided ? Wait("step-" + s.Number) : null;
+                Update(() => { s.Judgment = judgment; s.Status = automatic && judgment?.Passed != false ? "ok" : "ng"; });
 
-                if (step.Database is { } verification && record.Database is { } db)
+                if (step.Database is { } verification && r.Database is { } db)
                 {
                     DatabaseComparison comparison;
                     try { comparison = DatabaseComparison.Compare(verification.Tables, verification.Expected(system), verification.Actual(system)); }
@@ -146,9 +171,33 @@ public static class Runner
                 }
             }
 
-            Condition(record.After[0], plan.Then, "事後条件を満たしていません。");
-            var output = plan.Output(system);
-            Update(() => record.Output = output);
+            Condition(r.After[0], feature.Then, $"{name}事後条件を満たしていません。");
+            var output = feature.Output(system);
+            call.Output.Set(output);
+            Update(() => { r.Output = output; r.End = recorder!.Seconds; });
+            if (call.Cleanup && !Cleanup(index))
+                throw new StopRun($"{name}事後処理を実行できませんでした。", infrastructure: true);
+            Update(() => r.Status = Passed(r) ? "ok" : "ng");
+        }
+
+        try
+        {
+            try
+            {
+                system = factory.Start();
+                started = true;
+                recorder = factory.Record(system, directory);
+            }
+            catch (Exception e)
+            {
+                throw new StopRun("アプリを起動できませんでした。" + Message(e), infrastructure: true);
+            }
+            for (int i = 0; i < plan.Calls.Count; i++)
+            {
+                current = i;
+                Call(i);
+            }
+            current = -1;
         }
         catch (OperationCanceledException)
         {
@@ -166,16 +215,16 @@ public static class Runner
             Update(() => record.Failure = "実行エラー: " + Message(e));
         }
 
-        // 停止・中断しても、事後処理は1回だけ必ず実行する。失敗しても残りの後処理は続ける。
-        end = recorder?.Seconds ?? 0;
-        if (started)
+        // 停止・中断したら、実行中とそれ以降の呼び出しのうち事後処理が有効なものを1回だけ実行する。
+        double end = recorder?.Seconds ?? 0;
+        if (current >= 0)
         {
-            for (int i = 0; i < plan.Cleanups.Count; i++)
+            var stopped = record.Calls[current];
+            Update(() => { stopped.End ??= end; stopped.Status = "ng"; });
+            if (started)
             {
-                var cleanup = plan.Cleanups[i];
-                var r = record.After[i + 1];
-                try { cleanup.Run(system); Update(() => r.Status = "ok"); }
-                catch (Exception e) { error = true; Update(() => { r.Status = "ng"; r.Error = Message(e); }); }
+                for (int i = current; i < plan.Calls.Count; i++)
+                    if (plan.Calls[i].Cleanup && !cleaned[i] && !Cleanup(i)) error = true;
             }
         }
         recorder?.Stop();
@@ -185,36 +234,42 @@ public static class Runner
             catch (Exception e) { error = true; Update(() => record.Failure ??= "アプリを終了できませんでした。" + Message(e)); }
         }
 
-        bool passed = !cancelled && !error && record.Failure == null &&
-            record.Steps.All(s => s.Status == "ok") && record.Database?.Status is null or "ok";
+        bool passed = !cancelled && !error && record.Failure == null && record.Calls.All(c => c.Status == "ok");
         string status = cancelled ? "中断" : error ? "エラー" : passed ? "合格" : "不合格";
 
-        // 全件合格なら画像と動画を残さない。それ以外は実行済みの区間を残す。
-        string? movie = null;
-        if (passed)
+        // 画像と動画は、不合格・中断した呼び出しの分だけ残す。全件合格なら何も残さない。
+        foreach (var call in record.Calls)
         {
-            foreach (var s in record.Steps)
+            if (!passed && call.Status == "ng")
+            {
+                if (recorder != null && call.End > call.Start)
+                {
+                    string movie = call.Scenario + ".webm";
+                    recorder.SaveClip(call.Start!.Value, call.End!.Value, File(movie));
+                    Update(() => call.Movie = movie);
+                }
+                continue;
+            }
+            foreach (var s in call.Steps)
             {
                 if (s.Before != null) System.IO.File.Delete(File(s.Before));
                 if (s.After != null) System.IO.File.Delete(File(s.After));
+                Update(() => s.Before = s.After = null);
             }
-        }
-        else if (recorder != null && end > 0)
-        {
-            movie = plan.Id + ".webm";
-            recorder.SaveClip(0, end, File(movie));
         }
         recorder?.Dispose();
 
         Update(() =>
         {
-            if (passed) foreach (var s in record.Steps) s.Before = s.After = null;
-            record.Movie = movie;
             record.Status = status;
             record.FinishedAt = DateTimeOffset.Now;
             System.IO.File.WriteAllText(File("record.json"), JsonSerializer.Serialize(record, Json));
         });
     }
+
+    private static bool Passed(CallRecord r) =>
+        r.Setups.Concat(r.Before).Concat(r.After).All(p => p.Status != "ng") &&
+        r.Steps.All(s => s.Status == "ok") && r.Database?.Status is null or "ok";
 
     private static string Message(Exception e) => $"{e.GetType().Name}: {e.Message.Split('\n')[0].Trim()}";
 

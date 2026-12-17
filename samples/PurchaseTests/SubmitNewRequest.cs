@@ -2,7 +2,8 @@ using SpecRipresa;
 
 namespace PurchaseTests;
 
-public sealed record RequestOutput(string Number, long Amount);
+/// <summary>申請番号と金額。機能の出力と、後続の機能の入力に使う。</summary>
+public sealed record RequestRef(string Number, long Amount);
 
 /// <summary>サンプルの申請内容。人名・申請内容はすべて架空。</summary>
 public static class Sample
@@ -12,7 +13,7 @@ public static class Sample
     public const long Amount = 38500;
 }
 
-public sealed class SubmitNewRequest : Feature<PurchaseSystem, None, RequestOutput>
+public sealed class SubmitNewRequest : Feature<PurchaseSystem, None, RequestRef>
 {
     public override string Id => "F-01";
     public override string Title => "新規申請を提出する";
@@ -81,10 +82,10 @@ public sealed class SubmitNewRequest : Feature<PurchaseSystem, None, RequestOutp
              Expect.True("自分の申請", x.Menu.CanOpenMine)]);
     }
 
-    protected override Outcome<PurchaseSystem, None, RequestOutput> Then() => new(
+    protected override Outcome<PurchaseSystem, None, RequestRef> Then() => new(
         $"申請番号 {Sample.Number} が発行される。",
         (s, _) => [Expect.Equal("最新の申請番号", Sample.Number, s.Db.LatestNumber())],
-        (s, _) => new RequestOutput(s.Db.LatestNumber()!, Sample.Amount));
+        (s, _) => new RequestRef(s.Db.LatestNumber()!, Sample.Amount));
 
     protected override void Cleanup(Preparations<PurchaseSystem> p) => p.Run("申請と見積書を削除する", s => s.Db.Clear());
 }
@@ -104,4 +105,14 @@ public static class Expected
             Row.Key("N-01").With("Type", "申請受付").With("Recipient", Sample.Applicant).With("Delivery", "送信済み"),
             Row.Key("N-02").With("Type", "承認依頼").With("Recipient", Sample.Reviewer).With("Delivery", "送信済み")]
     };
+
+    /// <summary>F-04 承認直後。申請時の行に、決裁者・承認の履歴・申請者への通知が加わる。</summary>
+    public static TableSet Approved(string number)
+    {
+        var set = Submitted(number);
+        set["PurchaseRequest"][0].With("Status", "承認済み").With("Reviewer", Sample.Reviewer);
+        set["RequestHistory"].Add(Row.Key("3").With("Action", "承認").With("Actor", Sample.Reviewer).With("Status", "承認済み").With("Amount", Sample.Amount));
+        set["Notification"].Add(Row.Key("N-03").With("Type", "承認完了").With("Recipient", Sample.Applicant).With("Delivery", "送信済み"));
+        return set;
+    }
 }
