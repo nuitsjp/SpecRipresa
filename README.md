@@ -94,15 +94,15 @@ SpecRipresa（スペックリプレーザ）は、WPF アプリのテスト仕�
 
 ## 実アプリでシナリオを実行する
 
-[samples/PurchaseTests](samples/PurchaseTests) は C# で書いた全10シナリオ（業務2件、機能8件）のテスト仕様書です。この実行ファイルが、ブラウザーで閲覧・実行する Studio と、コマンドラインの無人実行を兼ねます。Windows 11 22H2 以降、.NET 10 SDK、PATH 上の FFmpeg が必要です。リポジトリのルートで実行します。
+[samples/PurchaseTests](samples/PurchaseTests) は C# で書いた全10シナリオ（業務2件、機能8件）のテスト仕様書です。この実行ファイルが、テスト仕様書を閲覧・実行する Studio のウィンドウと、コマンドラインの無人実行を兼ねます。Windows 11 22H2 以降、.NET 10 SDK、PATH 上の FFmpeg、WebView2 ランタイム（Windows 11 に標準で入っています）が必要です。リポジトリのルートで実行します。
 
 ```powershell
-dotnet run --project samples/PurchaseTests -c Release              # Studio を起動し、ブラウザーで http://127.0.0.1:5280/ を開く
+dotnet run --project samples/PurchaseTests -c Release              # Studio のウィンドウを開く
 dotnet run --project samples/PurchaseTests -c Release -- run F-01  # 自動モードで無人実行する。終了コードは 0 合格、1 不合格、2 中断・エラー
 ```
 
 1. Studio で F-01 を選んで「実行」を押すと、PurchaseApp を起動し、DB の初期化、利用者の切り替え、前提条件の確認、手順1〜7、申請後の DB 照合、事後条件、データの削除を順に行います。
-2. 「伴走モード」では手順ごとと DB 照合で止まります。プレビューで操作後の画面と取得値を確かめ、「合格」か「不合格」を押します。判定を待つ間は録画を止めるため、待ち時間は動画に入りません。「停止」を押すと中断し、データの削除だけを行ってアプリを終了します。
+2. 「伴走モード」では手順ごとと DB 照合で止まります。プレビューで操作後の画面と取得値を確かめ、「合格」か「不合格」を押します。判定を待つ間は録画を止めるため、待ち時間は動画に入りません。「停止」を押すと中断し、データの削除だけを行ってアプリを終了します。実行中に Studio のウィンドウを閉じたときも同じように中断し、データの削除を終えてから閉じます。
 
 ![伴走モードで手順1の判定を待っている画面。右に操作後の画面と取得値が表示される](docs/run-guided.png)
 
@@ -161,7 +161,7 @@ Studio で変えた設定は、テストプロジェクトのフォルダーの 
 | [src/SpecRipresa.Runner](src/SpecRipresa.Runner) | 呼び出しごとの準備から事後処理までの実行、入出力の引き継ぎ、伴走モードの判定待ち、証跡の保存と削除 |
 | [src/SpecRipresa.Wpf.Friendly](src/SpecRipresa.Wpf.Friendly) | Friendly による起動・接続と、.NET 9 以降で必要な MessagePack のシリアライザー |
 | [src/SpecRipresa.Capture](src/SpecRipresa.Capture) | Windows Graphics Capture による録画と画像の保存。FFmpeg で動画を書き出す |
-| [src/SpecRipresa.Studio](src/SpecRipresa.Studio) | ローカル Web サーバーとブラウザー UI、コマンドライン |
+| [src/SpecRipresa.Studio](src/SpecRipresa.Studio) | Studio のウィンドウ（WPF と WebView2 で表示する HTML の画面）、コマンドライン |
 | [samples/PurchaseTests](samples/PurchaseTests) | 備品購入申請のシステムクラス（画面操作と DB 操作）と全10シナリオの定義 |
 | [samples/CounterTests](samples/CounterTests) | パッケージから SpecRipresa を使う例。[samples/CounterApp](samples/CounterApp) を操作する C-01（確認ダイアログを含む）の定義 |
 
@@ -194,7 +194,7 @@ dotnet run --project samples/CounterTests -c Release -- run C-01  # 自動モー
 
 - 同じプロセスで開いたダイアログや子ウィンドウも録画し、画面上の位置と重なり順のとおりにメインウィンドウの画面へ重ねます。メインウィンドウからはみ出した部分は映りません。ウィンドウが開いたかどうかは 0.1 秒ごとと各手順の操作の後に調べます。C-01 では「リセット」で開く確認ダイアログが手順 3 の画像と動画に映ります。
 - ほかのアプリのウィンドウは映りません。ほかのウィンドウに隠れていても、対象のウィンドウの内容を録画します。
-- ただし、ウィンドウ単位で録画できないウィンドウは、メインウィンドウがあるモニター全体の録画からその範囲を切り出して重ねます。Windows Server 2025（GitHub Actions の `windows-2025`）では、タスクバーに出ない一般的なダイアログがこれに当たります。この範囲には、そのとき画面上で重なっているほかのアプリのウィンドウやロック画面が映ります。
+- ただし、ウィンドウ単位で録画できないウィンドウは、メインウィンドウがあるモニター全体の録画からその範囲を切り出して重ねます。Windows Server 2025（GitHub Actions の `windows-2025`）では、タスクバーに出ない一般的なダイアログがこれに当たります。この範囲には、そのとき画面上で重なっているほかのアプリのウィンドウやロック画面が映ります。Studio のウィンドウは実行中だけ画面の取り込みから外すため、重なっていても映りません（その間は画面共有やスクリーンショットにも Studio が映りません）。
 - 対象のウィンドウが最小化されていると画面が届かないため、各手順の操作の前に元の大きさに戻します。
 - 実行中にウィンドウの大きさが変わると、動画は録画開始時の大きさの枠に縮小して収め（小さくなった場合はそのまま中央に置き）、余白を黒にします。操作前後の画像は、その時点のウィンドウの大きさで保存します。
 
@@ -210,7 +210,7 @@ dotnet run --project samples/CounterTests -c Release -- run C-01  # 自動モー
 | 画面の値の照合 | 保存済みの取得値（`mock/media/observations.js` と `mock/navigation.js` の値）と期待値を比べます。 | 実行時に取得した値を期待値と比べる。 |
 | DB 初期化・準備・削除・照合 | ブラウザーのメモリ上で申請番号、見積金額、3テーブルの行を模擬します。差分は「差分例」で再現します。 | 利用製品の DB に接続するアダプターを用意し、初期化・登録・削除・照合を実行する。 |
 | 証跡 | 収録済みの動画から該当区間を再生します。 | Windows Graphics Capture で録画し、操作前後の画像とともに手順へ対応付ける。停止・失敗時にも区間を残す。 |
-| 実行と保存 | ブラウザーだけで動き、設定と履歴はローカルストレージに保存します。 | ブラウザーから実アプリの実行を指示する。CLI と Windows 上の CI で無人実行する。 |
+| 実行と保存 | ブラウザーだけで動き、設定と履歴はローカルストレージに保存します。 | Studio から実アプリの実行を指示する。CLI と Windows 上の CI で無人実行する。 |
 | テスト定義 | JavaScript のサンプル定義（`mock/specification.js`、`mock/navigation.js`）です。 | C# でテストを定義し、仕様書の表示と両モードの実行で共有する。 |
 
 全10シナリオについて、上の表の「実装で必要なこと」を [実アプリでシナリオを実行する](#実アプリでシナリオを実行する) で実現しました。[WPF サンプル](samples/PurchaseApp)には、メニュー、下書きの続き、自分の申請の一覧、承認待ち一覧、申請の詳細、差し戻しと再申請、SQLite の DB を追加しています。

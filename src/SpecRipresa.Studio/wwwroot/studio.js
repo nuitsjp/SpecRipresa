@@ -364,7 +364,7 @@ function renderGate() {
   if (target) $("#announce").textContent = (target === "database" ? "DB照合結果" : "手順 " + target.slice(5)) + "の判定をお願いします。";
 }
 
-const runFile = file => `/runs/${encodeURIComponent(record.id)}/${file}`;
+const runFile = file => `${state.project.runs}${encodeURIComponent(record.id)}/${file}`;
 
 function renderPlayer() {
   const viewer = $("#viewer");
@@ -1017,9 +1017,10 @@ const commands = {
   end: () => { modal.close(); api("runs/current/stop", {}); },
   export: () => {
     const link = document.createElement("a");
-    link.href = runFile("record.json");
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(record, null, 2)], { type: "application/json" }));
     link.download = record.id + ".json";
     link.click();
+    URL.revokeObjectURL(link.href);
   },
   database: () => select("database"),
   failure: () => { state.view = "failure"; draw(true); },

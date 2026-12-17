@@ -4,7 +4,7 @@
 
 ## 結論
 
-- テストは C# で定義し、**テストプロジェクト自身を実行ファイル**にします。同じ実行ファイルが Studio（ブラウザーで閲覧・実行するローカルサーバー）と CLI（無人実行）を兼ねます。外部ツールがテストのアセンブリを読み込む方式は採りません。
+- テストは C# で定義し、**テストプロジェクト自身を実行ファイル**にします。同じ実行ファイルが Studio（テスト仕様書を閲覧・実行するウィンドウ）と CLI（無人実行）を兼ねます。Studio は WPF のウィンドウに WebView2 で HTML の画面を表示し、HTTP サーバーは使いません。外部ツールがテストのアセンブリを読み込む方式は採りません。
 - SpecRipresa はアプリと DB を直接知りません。利用製品は **システムクラス**（画面操作と DB 操作をまとめた製品固有のクラス）を1つ書き、シナリオはその型を使います。Friendly と Windows Graphics Capture は差し替え可能な部品として提供します。
 - プロジェクトは Issue のたたき台の7つから **5つ**（Core、Runner、Wpf.Friendly、Capture、Studio）に減らします。Abstractions のインターフェースは数が少ないため Core に含め、CLI は Studio と同じ実行ファイルの引数で切り替えます。
 
@@ -16,7 +16,7 @@
 | SpecRipresa.Runner | 実行順序の展開、事前・事後処理、条件確認、伴走時の停止と再開、失敗・中断時の後処理、証跡の切り出し | Core |
 | SpecRipresa.Wpf.Friendly | Friendly で WPF アプリを起動・接続・終了する補助と、.NET 9 以降で必要な MessagePack のシリアライザー（[技術検証](phase3.md)）。画面ごとの操作は利用製品が書く | Core |
 | SpecRipresa.Capture | Windows Graphics Capture による録画と操作前後の画像。`net10.0-windows10.0.22621.0` を対象にし、動画の書き出しに FFmpeg を使う | Core |
-| SpecRipresa.Studio | ローカル Web サーバー、ブラウザー UI（モックの HTML・JS を移植）、CLI 引数、実行履歴の保存 | Core、Runner |
+| SpecRipresa.Studio | Studio のウィンドウ（WPF と WebView2）、画面（HTML・JS）、CLI 引数、実行履歴の保存 | Core、Runner |
 | samples/PurchaseApp | テスト対象の WPF アプリ | なし |
 | samples/PurchaseTests | 備品購入のテスト仕様書。システムクラスとシナリオを定義し、`SpecRipresaHost.Run` を呼ぶ実行ファイル | Studio、Wpf.Friendly、Capture |
 | samples/CounterApp・CounterTests | 別の WPF アプリから NuGet パッケージで使う例 | Studio、Wpf.Friendly、Capture（パッケージ） |
@@ -26,7 +26,7 @@
 ```csharp
 // samples/PurchaseTests/Program.cs
 return SpecRipresaHost.Run(args, new PurchaseSystemFactory(), ["業務", "機能"]);  // 3つ目は分類名の初期値
-// 引数なし: Studio を起動してブラウザーを開く
+// 引数なし: Studio のウィンドウを開く
 // run F-01 --mode auto: 無人実行し、終了コード 0（合格）/ 1（不合格）/ 2（中断・実行エラー）を返す
 ```
 
@@ -245,6 +245,7 @@ Studio で変えた分類、グループ、実行設定は、テストプロジ�
 | 5 | DB 照合の期待行 | C# で行と列を明示する。業務では照合しない | 画面の値から推測すると照合の意味が弱くなる |
 | 6 | PurchaseApp の DB | SQLite（ファイル1つ、追加のサーバー不要） | サンプルを ZIP 展開と `dotnet run` だけで動かせる |
 | 7 | 対象フレームワーク | .NET 10、x64 | リポジトリの `global.json` と合わせる。Friendly の対応範囲はフェーズ3で確認する |
+| 8 | Studio の形態（2026-12-18 に変更） | WPF のウィンドウに WebView2 で HTML の画面を表示する。画面の要求は DLL に埋め込んだファイルと C# の応答で返し、実行記録の画像と動画は runs フォルダーから直接読む。HTTP サーバーとポートは使わない | 実行中に Studio を画面の取り込みから外せるため、モニターの録画から切り出す範囲に映らない。起動から終了までが1つのウィンドウで済み、実行中に閉じても事後処理を終えてから終了できる。ローカルに認証のない API を公開しない。外部のブラウザーではこれらができない |
 
 ## フェーズ3（技術検証）で確かめること
 
