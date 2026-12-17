@@ -10,15 +10,15 @@ internal record Screen(string Role, string Status, string Item, string Amount, s
 public partial class PurchaseView : UserControl
 {
     // アプリの画面として使うときに設定する。DemoExport は申請画面だけを単独で操作するため設定しない。
-    private readonly Func<string, long, string, string>? save;
+    private readonly Database? db;
     internal event Action? MenuRequested;
     private string number = "REQ-001";
 
     public PurchaseView() : this(null) { }
 
-    internal PurchaseView(Func<string, long, string, string>? save)
+    internal PurchaseView(Database? db)
     {
-        this.save = save;
+        this.db = db;
         InitializeComponent();
         StartNew(this, new RoutedEventArgs());
     }
@@ -36,6 +36,18 @@ public partial class PurchaseView : UserControl
         Error.Text = screen.Error;
     }
 
+    /// <summary>登録済みの申請を DB から開く。承認者には照合用の見積金額を示し、見積書がなければ承認できない。</summary>
+    internal void Open(string number, bool applicant)
+    {
+        var detail = db!.Find(number);
+        this.number = number;
+        LoadScreen(new(applicant ? "申請者" : "承認者", detail.Status, detail.ItemName,
+            detail.Amount.ToString(CultureInfo.InvariantCulture), detail.Purpose, "", ""));
+        if (applicant || detail.Status != "承認待ち") return;
+        Message.Text = detail.Quote is { } quote ? $"見積金額　{quote:N0} 円" : "見積書が登録されていません。";
+        Approve.IsEnabled = detail.Quote != null;
+    }
+
     internal Screen ReadScreen() =>
         new(Role.Text, Status.Text, Item.Text, Amount.Text.Replace(",", ""), Purpose.Text, Comment.Text, Error.Text);
 
@@ -49,8 +61,8 @@ public partial class PurchaseView : UserControl
         Status.Text = status;
         Person.Text = requester ? "青木 遥" : "森 健太";
         SwitchRole.Content = requester ? "承認者に切替" : "申請者に切替";
-        SwitchRole.Visibility = VisibleIf(status != "下書き" && save == null);
-        MenuButton.Visibility = VisibleIf(save != null);
+        SwitchRole.Visibility = VisibleIf(status != "下書き" && db == null);
+        MenuButton.Visibility = VisibleIf(db != null);
         Heading.Text = status == "下書き" ? "新規申請" : "申請内容";
         Number.Text = status == "下書き" ? "" : "申請番号　" + number;
         var colors = status switch
@@ -99,7 +111,7 @@ public partial class PurchaseView : UserControl
             Error.Text = "購入理由を入力してください。";
         else
         {
-            if (save != null) number = save(Item.Text, amount, Purpose.Text);
+            if (db != null) number = db.Submit(Item.Text, amount, Purpose.Text);
             Comment.Clear();
             ShowState("申請者", "承認待ち");
         }
@@ -113,7 +125,14 @@ public partial class PurchaseView : UserControl
     private void ApproveRequest(object sender, RoutedEventArgs e)
     {
         Comment.Clear();
-        ShowState("承認者", "承認済み");
+        if (db == null)
+        {
+            ShowState("承認者", "承認済み");
+            return;
+        }
+        // 保存した結果を表示する。
+        db.Approve(number);
+        Open(number, applicant: false);
     }
 
     private void ReturnRequest(object sender, RoutedEventArgs e)

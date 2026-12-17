@@ -34,7 +34,9 @@
                     <ColumnDefinition Width="110"/><ColumnDefinition Width="*"/><ColumnDefinition Width="110"/>
                     <ColumnDefinition Width="120"/><ColumnDefinition Width="100"/>
                   </Grid.ColumnDefinitions>
-                  <TextBlock Text="{Binding Number}" Margin="16,0,0,0" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#007D69"/>
+                  <!-- 申請番号を押すと詳細を開く。 -->
+                  <Button Content="{Binding Number}" Click="OpenRow" Margin="6,0,0,0" Padding="10,0" Height="32"
+                          HorizontalAlignment="Left" Background="Transparent" BorderBrush="Transparent" Foreground="#007D69"/>
                   <TextBlock Grid.Column="1" Text="{Binding ItemName}" VerticalAlignment="Center"/>
                   <TextBlock Grid.Column="2" Text="{Binding Applicant}" VerticalAlignment="Center"/>
                   <TextBlock Grid.Column="3" Text="{Binding Amount, StringFormat={}{0:N0} 円}" VerticalAlignment="Center"/>
@@ -44,8 +46,9 @@
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <TextBlock x:Name="Empty" Text="申請はまだありません。" Margin="16,12" Foreground="#52707B" FontSize="14"/>
+        <TextBlock x:Name="Empty" Text="申請はありません。" Margin="16,12" Foreground="#52707B" FontSize="14"/>
       </StackPanel>
     </Border>
+    <TextBlock Text="申請番号を選択すると、詳細を表示します。" Margin="0,12,0,0" Foreground="#52707B" FontSize="14"/>
   </StackPanel>
 </UserControl>
