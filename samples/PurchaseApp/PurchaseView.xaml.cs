@@ -36,17 +36,19 @@ public partial class PurchaseView : UserControl
         Error.Text = screen.Error;
     }
 
-    /// <summary>登録済みの申請を DB から開く。承認者には照合用の見積金額を示し、見積書がなければ承認できない。</summary>
+    /// <summary>登録済みの申請を DB から開く。承認待ちの申請を承認者が開いたときは、照合用の見積金額を示す。</summary>
     internal void Open(string number, bool applicant)
     {
         var detail = db!.Find(number);
         this.number = number;
         LoadScreen(new(applicant ? "申請者" : "承認者", detail.Status, detail.ItemName,
-            detail.Amount.ToString(CultureInfo.InvariantCulture), detail.Purpose, "", ""));
+            detail.Amount.ToString(CultureInfo.InvariantCulture), detail.Purpose, detail.Reason ?? "", ""));
         if (applicant || detail.Status != "承認待ち") return;
         Message.Text = detail.Quote is { } quote ? $"見積金額　{quote:N0} 円" : "見積書が登録されていません。";
-        Approve.IsEnabled = detail.Quote != null;
     }
+
+    /// <summary>保存済みの下書きを開く。</summary>
+    internal void OpenDraft(DraftRow draft) => LoadScreen(new("申請者", "下書き", draft.ItemName, draft.Amount, draft.Purpose, "", ""));
 
     internal Screen ReadScreen() =>
         new(Role.Text, Status.Text, Item.Text, Amount.Text.Replace(",", ""), Purpose.Text, Comment.Text, Error.Text);
@@ -111,7 +113,9 @@ public partial class PurchaseView : UserControl
             Error.Text = "購入理由を入力してください。";
         else
         {
-            if (db != null) number = db.Submit(Item.Text, amount, Purpose.Text);
+            // 差し戻された申請は同じ番号で再提出する。
+            if (db != null && Status.Text == "差し戻し") db.Resubmit(number, Item.Text, amount, Purpose.Text);
+            else if (db != null) number = db.Submit(Item.Text, amount, Purpose.Text);
             Comment.Clear();
             ShowState("申請者", "承認待ち");
         }
@@ -139,7 +143,13 @@ public partial class PurchaseView : UserControl
     {
         if (string.IsNullOrWhiteSpace(Comment.Text))
             Error.Text = "差し戻し理由を入力してください。";
-        else
+        else if (db == null)
             ShowState("承認者", "差し戻し");
+        else
+        {
+            // 保存した結果を表示する。
+            db.SendBack(number, Comment.Text.Trim());
+            Open(number, applicant: false);
+        }
     }
 }

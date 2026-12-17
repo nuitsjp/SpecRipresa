@@ -29,9 +29,16 @@ public partial class Shell : UserControl
 
     private void ShowMenu()
     {
-        var menu = new MenuView(applicant);
+        var draft = applicant ? db.FindDraft() : null;
+        var menu = new MenuView(applicant, draft != null);
         menu.Mine.Click += (_, _) => ShowMine();
         menu.NewRequest.Click += (_, _) => StartNew();
+        menu.Draft.Click += (_, _) =>
+        {
+            var view = new PurchaseView(db);
+            view.OpenDraft(draft!);
+            ShowPage(view);
+        };
         menu.Inbox.Click += (_, _) => ShowInbox();
         ShowHeader(true, true);
         Page.Content = menu;
