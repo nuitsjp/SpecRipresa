@@ -43,7 +43,7 @@ function composeScenario(spec, scenario) {
         const target = spec.scenarios.find(s => s.id === item.call);
         if (!target) throw new Error("呼び出し先がありません。 " + item.call);
         const node = part("call", { owner: target.id, first: steps.length + 1,
-          source: item.source, amount: item.amount ?? target.inputs?.amount, prepare: item.prepare });
+          source: item.source, amount: item.amount ?? target.inputs?.amount, prepare: item.prepare, cleanup: item.cleanup });
         expand(target, node, [...parents, definition.id], node.first === 1 ? pre : null);
         node.last = steps.length;
       } else if (item.db) {
@@ -65,7 +65,11 @@ function composeScenario(spec, scenario) {
       groups.push({ ...group, first: first + group.first - 1, last: first + group.last - 1 });
     }
     boundary("post");
-    boundary("cleanup");
+    if (definition.aftercare) {
+      for (const action of definition.aftercare) boundary(action.kind);
+    } else {
+      boundary("cleanup");
+    }
   }
 
   expand(scenario, null, []);

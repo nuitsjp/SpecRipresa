@@ -3,6 +3,8 @@ const flowLabels = { ok: "完了", ng: "不合格", skip: "省略", pending: "�
 const flowSettings = () => run ? run.settings : executionSettings(scenario, savedSettings);
 
 function partTitle(part) {
+  if (!scenario.preparations && part.kind === "setup") return "事前準備・事後処理";
+  if (!scenario.preparations && part.kind === "cleanup") return "実行終了";
   if (part.kind === "verify") return scenario.verification.action + "後のDB照合";
   if (part.kind === "call") return scenarioById(part.owner).title;
   if (part.kind === "ui") return stepOf(scenario, part.first - 1).title;
@@ -16,21 +18,21 @@ function dataLabel(screen) {
 function preparationGrid(calls, settings) {
   const rows = calls.map(part => {
     const target = scenarioById(part.owner);
-    const cells = target.preparations.map(action => {
+    const cells = [...target.preparations, ...target.aftercare].map(action => {
       const enabled = settings[action.kind][part.id];
       const label = action.kind === "account" ? accountName(action.role) : "実行";
       return `<label class="prep-option">
         <input type="checkbox" data-call="${part.id}" name="${action.kind}" ${enabled ? "checked" : ""}
-          aria-label="${part.owner} ${procedureNames[action.kind]}${action.role ? "　" + label : ""}">
+          aria-label="${part.owner} ${procedureNames[action.kind]}${action.role ? "　" + label : action.title ? "　" + action.title : ""}">
         <span><strong>${label}</strong><small>${action.kind === "account" ? "切替なし" : "省略"}</small></span>
       </label>`;
     }).join("");
     return `<div class="prep-line"><div><b>${part.owner}</b>${target.short}</div>${cells}</div>`;
   }).join("");
   return `<div class="prep-grid">
-    <div class="prep-line prep-labels"><span>機能シナリオ</span><span>DB初期化</span><span>アカウント切替</span></div>
+    <div class="prep-line prep-labels"><span>機能シナリオ</span><span>DB初期化</span><span>アカウント切替</span><span>事後処理<br>データ削除</span></div>
     ${rows}</div>
-    <p class="flow-tip">チェックを外すと、直前のデータや利用者を引き継ぎます。機能の単独実行には影響しません。</p>
+    <p class="flow-tip">事前準備と事後処理は判定を待たずに実行します。データ削除を省略すると、申請と見積書を引き継げます。</p>
     <div class="prep-warnings" aria-live="polite"></div>`;
 }
 
@@ -40,6 +42,7 @@ function preparationWarnings(calls, settings) {
     if (settings.initialize[part.id] && part.first > 1) {
       messages.push(part.owner + " で直前の申請と見積書を単独実行用のデータに置き換えます。");
     }
+    if (settings.cleanup[part.id] && part.last < scenario.steps.length) messages.push(part.owner + " の終了時に申請と見積書を削除するため、後続の処理に引き継げません。");
     if (!settings.account[part.id] && part.first < part.menuStep) {
       const role = expectedScreen(scenario, part, "pre").role;
       messages.push(part.owner + " は" + accountName(role) + "への切り替えが必要です。省略すると前提条件の確認で停止します。");
@@ -139,8 +142,8 @@ function openFlow(selected) {
   };
   form.onsubmit = event => {
     event.preventDefault();
-    const { setup, initialize, account, updates } = settings;
-    savedSettings[scenario.id] = { setup, initialize, account, updates };
+    const { setup, initialize, account, cleanup, updates } = settings;
+    savedSettings[scenario.id] = { setup, initialize, account, cleanup, updates };
     localStorage.setItem(settingsKey, JSON.stringify(savedSettings));
     modal.close();
     renderSteps(true);
@@ -193,7 +196,7 @@ function renderFlow() {
   bar.inert = busy();
   bar.innerHTML = `<button class="flow-title" data-part="${selected}">${icon("route", 16)}${run ? "処理記録" : "実行構成"}</button>
     <div class="flow-route">${nodes}</div>
-    <button class="flow-link" data-part="${selected}">${run ? "詳細" : hasCalls ? "事前準備を設定" : "設定"}${icon(run ? "right" : "tune", 15)}</button>`;
+    <button class="flow-link" data-part="${selected}">${run ? "詳細" : hasCalls ? "事前・事後処理を設定" : "設定"}${icon(run ? "right" : "tune", 15)}</button>`;
   const route = bar.querySelector(".flow-route");
   const active = route.querySelector('[aria-current="step"]');
   if (active) route.scrollLeft = active.offsetLeft - (route.clientWidth - active.offsetWidth) / 2;
@@ -245,7 +248,7 @@ function flowContent(part, settings) {
         </label>
         ${amountInput(settings.setup.quote, false)}`;
       if (calls.length) {
-        return `<p>この業務で実行する準備を、機能の呼び出しごとに選びます。</p>
+        return `<p>この業務で実行する事前準備と事後処理を、機能の呼び出しごとに選びます。</p>
           ${preparationGrid(calls, settings)}
           <details class="prep-start"><summary>業務開始時の状態</summary>
             <p class="flow-tip">最初の機能で初期化を省略した場合は、このデータを使います。</p>${inputs}
@@ -275,7 +278,7 @@ function flowContent(part, settings) {
           ...(part.source ? [["申請番号", part.source + " の出力から取得"], ["期待金額", yen(part.amount)]] : []),
           ["前提条件", target.given], ["事後条件", target.outcome]
         ])}
-        <p class="flow-tip">事後処理は ${scenario.id} の終了時にまとめて実行します。</p>
+
         ${target.verification ? '<p class="flow-tip">単独実行時のDB照合は省略し、後続の画面で登録結果を確認します。</p>' : ""}`;
     }
     case "pre":
@@ -289,6 +292,7 @@ function flowContent(part, settings) {
       return flowFacts([["操作", step.action], ["期待値", step.expected]]);
     }
     case "cleanup":
+      if (!scenario.preparations) return "<p>事後処理は機能ごとに設定します。最後の機能では業務の事後条件を確認した後に実行します。</p>";
       return "<p>この実行で使用した申請と見積書をテストDBから削除します。条件の不一致や中断で終了した場合にも実行します。</p><p class='flow-tip'>実行履歴には結果と処理記録が残ります。</p>";
   }
 }

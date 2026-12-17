@@ -23,7 +23,7 @@ function help() {
     <h3>${icon("book")}仕様を読む</h3>
     <p>機能シナリオでは、メニューから対象画面を開き、最後にメニューへ戻る操作も確認します。テスト手順は番号、操作、期待値、結果の順に並びます。行を押すと操作前後の画像や動画が切り替わります。「仕様の詳細」では前提から終了時の状態まで読めます。</p>
     <h3>${icon("route")}実行構成を確認する</h3>
-    <p>「実行構成」で、呼び出すシナリオや合間のDB処理、引き継ぐ申請番号と金額を確認できます。単独実行ではDBを初期化し、利用者を切り替えてからメニューを開きます。業務の「事前準備を設定」では呼び出しごとに実行する準備を選びます。DB初期化を省略すると申請と見積書が、切り替えを省略すると現在の利用者が引き継がれます。外部のDBには接続しません。</p>
+    <p>「実行構成」で、呼び出すシナリオや合間のDB処理、引き継ぐ申請番号と金額を確認できます。単独実行ではDBを初期化し、利用者を切り替えてからメニューを開きます。業務の「事前・事後処理を設定」では呼び出しごとに事前準備と事後処理を選びます。DB初期化を省略すると申請と見積書が、切り替えを省略すると現在の利用者が引き継がれます。外部のDBには接続しません。</p>
     <p>前提条件と事後条件は呼び出し先でも確認します。条件が満たされない場合は後続に進まず、終了時の処理を行います。実行後は「処理記録」で結果を確認できます。</p>
     <h3>${icon("database")}登録結果を確認する</h3>
     <p>機能を単独で実行すると、登録直後に購入申請、処理履歴、通知履歴を自動照合します。手順表の「比較例を見る」で「一致例」「差分例」を選び、実行して試せます。差分は値が異なる列ごとに1件、過不足は行ごとに1件です。伴走モードでは照合結果を表示して停止します。差分がある場合、目視判定にかかわらずテストは不合格となり、残りの手順を実行せずに後片付けを行います。</p>
@@ -32,7 +32,7 @@ function help() {
     <p>「グループ編集」で名前と開始・終了の番号を指定します。グループは1段階で、解除しても手順は残ります。変更はこのブラウザーに保存され、過去の実行履歴には影響しません。</p>
     <h3>${icon("people")}テストを実行する</h3>
     <p>自動モードでは人の判定を待たず、画面の値と実行条件から合否を確定します。</p>
-    <p>伴走モードでは自動確認に加え、各行で止まります。必要なら先にコメントを入力してください。結果欄で「合格」か「不合格」を選ぶと判定を記録し、次の行に進みます。</p>
+    <p>伴走モードではテスト本体とDB照合で止まります。事前準備と事後処理は判定せずに進みます。必要なら先にコメントを入力してください。結果欄で「合格」か「不合格」を選ぶと判定を記録し、次の行に進みます。</p>
     <p>どちらのモードも、事前に用意した動画と画面の値を使います。メニューと一覧はモック用の画面です。下の再生ボタンだけでは判定や履歴は残りません。</p>
     <h3>${icon("history")}結果を見直す</h3>
     <p>実行履歴から記録を選び、手順ごとに動画と判定を見直せます。「結果を保存」で記録を JSON 形式で保存できます。</p>
@@ -186,7 +186,7 @@ function historyPage() {
     return `<button class="run-row" data-run="${i}">
       <span><strong class="badge ${info.status}">${statusText[info.status]}</strong></span>
       <span><small>${record.scenario}</small>${escapeText(record.title)}</span><span>${dateText(record.started)}</span>
-      <span>${modeLabel[record.mode]}</span><span>${info.auto} / ${target.steps.length}${record.database ? `<small>DB　${record.database.differences.length ? "差分 " + record.database.differences.length + "件" : "一致"}</small>` : ""}</span>
+      <span>${modeLabel[record.mode]}</span><span>${info.auto} / ${testCount(target)}${record.database ? `<small>DB　${record.database.differences.length ? "差分 " + record.database.differences.length + "件" : "一致"}</small>` : ""}</span>
       <span>${record.mode === "guided" ? verdictSummary(info, target) : ""}</span>${icon("right", 15)}
     </button>`;
   }).join("");

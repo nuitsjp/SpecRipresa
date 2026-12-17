@@ -14,10 +14,11 @@ const stepPart = (scenario, number) => scenario.program.find(op => op.number ===
 function executionSettings(scenario, saved = {}) {
   const initial = saved[scenario.id];
   const setup = { ...scenario.setup, ...initial?.setup };
-  const initialize = {}, account = {}, updates = {}, childSetups = {};
+  const initialize = {}, account = {}, cleanup = {}, updates = {}, childSetups = {};
   for (const part of scenario.parts) {
     if (part.kind === "call") {
       initialize[part.id] = initial?.initialize[part.id] ?? Boolean(part.prepare?.initialize);
+      cleanup[part.id] = initial?.cleanup[part.id] ?? Boolean(part.cleanup);
       account[part.id] = initial?.account[part.id] ?? Boolean(part.prepare?.account);
       childSetups[part.id] = { ...scenarioById(part.owner).setup, ...saved[part.owner]?.setup };
     }
@@ -25,7 +26,7 @@ function executionSettings(scenario, saved = {}) {
       updates[part.id] = { enabled: true, amount: part.amount, ...initial?.updates[part.id] };
     }
   }
-  return { setup, initialize, account, updates, childSetups };
+  return { setup, initialize, account, cleanup, updates, childSetups };
 }
 
 function expectedScreen(scenario, part, kind) {
@@ -124,6 +125,7 @@ function prepareNextStep(run, scenario) {
   while (run.cursor < scenario.program.length) {
     const op = scenario.program[run.cursor++];
     const part = scenario.parts[op.part];
+    if (part.kind === "call" && op.kind === "initialize") run.activeCall = part;
     switch (op.kind) {
       case "ui": return true;
       case "setup":
@@ -146,7 +148,8 @@ function prepareNextStep(run, scenario) {
       case "pre":
       case "post": checkCondition(run, scenario, part, op.kind); break;
       case "cleanup":
-        if (part.kind === "call") recordProcedure(run, part, "cleanup", "skip", "呼び出し元の終了までデータを保持します。");
+        if (part.kind === "call" && !run.activeCall) recordProcedure(run, part, "cleanup", "skip", "業務終了までデータを保持します。");
+        if (run.activeCall && part === run.activeCall && part.last < scenario.steps.length) finishFeature(run, part);
         break;
     }
     if (run.failure) return false;
@@ -154,9 +157,20 @@ function prepareNextStep(run, scenario) {
   return false;
 }
 
-// 成功・条件不一致・中断のいずれでも、最上位のシナリオが一度だけ後片付けを行う。
+function finishFeature(run, part) {
+  delete run.activeCall;
+  if (!run.settings.cleanup[part.id]) {
+    recordProcedure(run, part, "cleanup", "skip", "申請と見積書の削除を省略しました。");
+    return;
+  }
+  run.state = { screen: menuFor(sample.views.blankMenu, run.state.screen.role), number: "", quote: "" };
+  recordProcedure(run, part, "cleanup", "ok", "申請と見積書を削除しました。");
+}
+
+// 最後の機能は業務の事後条件を確認してから片付ける。中断時も実行中の機能だけを対象にする。
 function cleanupRun(run, scenario) {
+  if (run.activeCall) finishFeature(run, run.activeCall);
   delete run.state;
   delete run.cursor;
-  recordProcedure(run, scenario.parts.at(-1), "cleanup", "ok", "この実行の申請と見積書をテストDBから削除しました。");
+  recordProcedure(run, scenario.parts.at(-1), "cleanup", "ok", scenario.flow[0].prepare ? "モックの実行を終了しました。" : "この実行の申請と見積書をテストDBから削除しました。");
 }

@@ -11,8 +11,8 @@ const dateText = timestamp => new Date(timestamp).toLocaleString("ja-JP", {
 });
 const stateKey = "SpecRipresa.classification";
 const groupKey = "SpecRipresa.stepGroups.v3";
-const historyKey = "SpecRipresa.runs.v8";
-const settingsKey = "SpecRipresa.execution.v5";
+const historyKey = "SpecRipresa.runs.v9";
+const settingsKey = "SpecRipresa.execution.v6";
 const savedSettings = JSON.parse(localStorage.getItem(settingsKey)) ?? {};
 const savedGroups = JSON.parse(localStorage.getItem(groupKey)) ?? {};
 const stepGroupsFor = scenario => savedGroups[scenario.id] ?? scenario.stepGroups ?? [];
@@ -118,7 +118,7 @@ function runBanner() {
   return `<div class="run-banner">
     <strong class="badge ${info.status}">${statusText[info.status]}</strong>
     <span>${dateText(run.started)}</span><span>${modeLabel[run.mode]}</span>
-    <span>画面の自動確認 <b>${info.auto} / ${scenario.steps.length}</b></span>
+    <span>画面の自動確認 <b>${info.auto} / ${testCount(scenario)}</b></span>
     ${run.mode === "guided" ? `<span>目視判定 ${verdictSummary(info, scenario)}</span>` : ""}
     ${run.database ? `<button data-action="database" class="db-jump ${run.database.differences.length ? "ng" : ""}">${icon("database",14)}DB照合${run.failure?.kind === "verify" && run.results.length < scenario.steps.length ? "で停止" : ""}　${run.database.differences.length ? "差分 " + run.database.differences.length + "件" : "全件一致"}${icon("right",13)}</button>` : ""}
     ${run.failure && run.failure.kind !== "verify" ? `<button type="button" class="flow-error" data-part="${run.failure.part}">${run.failure.owner}　${procedureNames[run.failure.kind]}で停止　詳細${icon("right", 13)}</button>` : ""}
@@ -131,7 +131,7 @@ function verdictSummary(info, target) {
     [info.rejected, "不合格", "red"], [info.skipped, "未判定", "amber"]
   ].filter(([number]) => number).map(([number, text, style]) =>
     `<span class="breakdown ${style}">${text} ${number}件</span>`).join("");
-  return `<b>${info.confirmed} / ${target.steps.length + (target.verification ? 1 : 0)}</b>${breakdown}`;
+  return `<b>${info.confirmed} / ${testCount(target) + (target.verification ? 1 : 0)}</b>${breakdown}`;
 }
 
 function observationTable(record) {
@@ -179,6 +179,19 @@ function checkChoices(n) {
   </div>`;
 }
 
+function lifecycleRows(feature, call, settings, after) {
+  const actions = after ? feature.aftercare : feature.preparations;
+  return actions.map(action => {
+    const kind = action.kind;
+    if (kind === "account" && call && call.first < call.menuStep) return "";
+    const enabled = !call || settings[kind][call.id];
+    const event = run?.procedures.find(e => e.kind === kind && (!call || e.part === call.id));
+    const label = action.title ?? (kind === "account" ? accountName(action.role) + "に切り替える" : "DBを初期化する");
+    return `<tr><th colspan="3"><span class="prep-tag">${after ? "事後処理" : "事前準備"}</span> ${label}</th>
+      <td>${event ? partBadge(event.status) : !enabled ? partBadge("skip") : run ? "未実行" : "自動実行"}</td></tr>`;
+  }).join("");
+}
+
 function stepTable(detail = false) {
   const groups = run ? run.stepGroups : stepGroupsFor(scenario);
   const settings = flowSettings();
@@ -191,6 +204,10 @@ function stepTable(detail = false) {
     const groupId = (detail ? "detail-" : "") + "group-" + group?.first;
     const part = scenario.parts[stepPart(scenario, i + 1)];
     const feature = part.kind === "call" && scenarioById(part.owner);
+    const target = feature || scenario;
+    const call = feature ? part : null;
+    const before = i + 1 === (call?.first ?? 1) ? lifecycleRows(target, call, settings, false) : "";
+    const after = i + 1 === (call?.last ?? scenario.steps.length) ? lifecycleRows(target, call, settings, true) : "";
     const switching = feature && i + 1 < part.menuStep;
     const omitted = switching && !settings.account[part.id];
     const featureHeading = feature && part.first === i + 1 ? `<tbody class="feature-heading"><tr>
@@ -207,17 +224,17 @@ function stepTable(detail = false) {
     const heading = detail
       ? `<div class="step-title">${step.title}</div>`
       : `<button class="step-title" data-step="${i}" ${busy() ? "disabled" : ""} ${selected ? 'aria-current="step"' : ""}>${step.title}</button>`;
-    return `${featureHeading}${groupHeading}<tbody class="step${feature ? " feature-step" : ""}${selected && !detail ? " selected" : ""}" ${group ? `aria-labelledby="${groupId}"` : ""}>
+    return `${featureHeading}${before ? `<tbody class="lifecycle">${before}</tbody>` : ""}${groupHeading}<tbody class="step${feature ? " feature-step" : ""}${selected && !detail ? " selected" : ""}" ${group ? `aria-labelledby="${groupId}"` : ""}>
       <tr>
         <th scope="rowgroup" class="step-number"><span class="num">${i + 1}</span></th>
         <th scope="rowgroup" class="operation">
           ${switching ? '<span class="prep-tag">事前準備</span>' : ""}${heading}<p>${escapeText(step.action)}</p>
         </th>
-        <td class="expected" ${asking ? 'id="check-label-0"' : ""}>${step.expected}</td>
-        <td class="outcome">${omitted ? partBadge("skip") : resultCell(result, selected, detail, i)}${asking ? checkChoices(0) : ""}</td>
+        <td class="expected" ${asking ? 'id="check-label-0"' : ""}>${switching ? "判定なし" : step.expected}</td>
+        <td class="outcome">${omitted ? partBadge("skip") : switching ? (result ? partBadge("ok") : run ? "未実行" : "自動実行") : resultCell(result, selected, detail, i)}${asking ? checkChoices(0) : ""}</td>
       </tr>
       ${result?.comment && (detail || selected) ? `<tr class="comment-row"><td colspan="4">判定コメント　${escapeText(result.comment)}</td></tr>` : ""}
-    </tbody>${verificationRow(i + 1, detail)}`;
+    </tbody>${verificationRow(i + 1, detail)}${after ? `<tbody class="lifecycle">${after}</tbody>` : ""}`;
   }).join("");
   return `<table class="procedure" aria-label="テスト手順">
     <colgroup><col class="number-col"><col class="action-col"><col><col class="result-col"></colgroup>
@@ -235,7 +252,7 @@ function renderSteps(scroll = false) {
     const selected = area.querySelector(".verification-row.selected, .step.selected");
     const head = area.querySelector("thead").offsetHeight;
     let start = selected;
-    while (start.previousElementSibling.matches(".step-group,.feature-heading")) start = start.previousElementSibling;
+    while (start.previousElementSibling.matches(".step-group,.feature-heading,.lifecycle")) start = start.previousElementSibling;
     const top = start.getBoundingClientRect().top - area.getBoundingClientRect().top;
     const bottom = selected.getBoundingClientRect().bottom - area.getBoundingClientRect().top;
     if (top < head || bottom > area.clientHeight) area.scrollTop += top - head;
@@ -254,11 +271,11 @@ function renderContext() {
   } else if (phase === "review") {
     const result = run.results[index];
     content = result ?
-      `${icon("time", 16)}${timeText(result.startSeconds)} – ${timeText(result.endSeconds)}<span class="divider"></span>${result.automated ? icon("check", 16) + "自動確認済み" : "自動確認失敗"}　${dateText(result.completed)}`
+      `${icon("time", 16)}${timeText(result.startSeconds)} – ${timeText(result.endSeconds)}<span class="divider"></span>${result.preparation ? "事前準備・判定なし" : result.automated ? icon("check", 16) + "自動確認済み" : "自動確認失敗"}　${dateText(result.completed)}`
       : "未実行の手順です。参考用のサンプル画面を表示しています。";
   } else {
     content = `${icon(mode === "guided" ? "people" : "auto", 17)}
-      ${mode === "guided" ? "伴走モードでは、各行で停止します。結果欄で判定してください。" : "自動モードでは、画面の値と実行条件から自動で合否を判定します。"}`;
+      ${mode === "guided" ? "事前準備と事後処理は自動で進み、テスト本体とDB照合で判定を待ちます。" : "自動モードでは、画面の値と実行条件から自動で合否を判定します。"}`;
   }
   $("#context").innerHTML = content;
   $("#viewTitle").textContent = phase === "review" ? "実行記録" : busy() ? "実行画面" : "画面プレビュー";

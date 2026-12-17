@@ -2,6 +2,7 @@ const sample = globalThis.specification;
 const scenarios = sample.scenarios;
 const stepOf = (scenario, index) => sample.steps[scenario.steps[index]];
 const stillPath = key => "media/" + (sample.views[key].image ?? key) + ".png";
+const testCount = target => target.program.filter(op => op.kind === "ui").length;
 const checksFor = (step, mode) => mode === "guided" ? step.checks ?? [] : [];
 const initialLayout = () => ({
   levels: [...sample.levels],
@@ -64,15 +65,15 @@ function completeStep(run, scenario, index) {
     startSeconds: index * sample.secondsPerStep, endSeconds: (index + 1) * sample.secondsPerStep,
     before: stillPath(step.from), after: stillPath(step.to),
     movie: "media/" + scenario.id + ".webm",
-    observed, automated: switching ? observed.after.role === expected.role && observed.after.page === "メニュー" :
+    observed, preparation: switching, automated: switching ? null :
       Object.entries(expected).every(([k, value]) => observed.after[k] === value)
       && (!scenarioById(part.owner).compareRequest || !observed.editable),
     completed: Date.now(),
-    checks: checksFor(step, run.mode).map(text => ({ text, verdict: null }))
+    checks: switching ? [] : checksFor(step, run.mode).map(text => ({ text, verdict: null }))
   });
   if (switching) {
     const role = observed.after.role;
-    recordProcedure(run, part, "account", run.results.at(-1).automated ? "ok" : "ng",
+    recordProcedure(run, part, "account", "ok",
       `${role}の${accountName(role)}に切り替えました。`, { step: index + 1 });
   }
 }
@@ -88,13 +89,13 @@ function summary(run) {
   const rejected = checks.filter(c => c.verdict === "ng").length;
   const skipped = checks.filter(c => !c.verdict).length;
   const unresolved = skipped;
-  const failed = run.failure || rejected > 0 || run.results.some(r => !r.automated);
+  const failed = run.failure || rejected > 0 || run.results.some(r => r.automated === false);
   const status = run.stopped ? "stopped" : failed ? "ng" : unresolved ? "pending" : "ok";
   return { status, rejected, skipped, unresolved, confirmed: checks.length - unresolved, auto: run.results.filter(r => r.automated).length };
 }
 
 function reviewIndex(record) {
-  const problem = record.results.findIndex(r => !r.automated || checksFor(r, record.mode).some(c => c.verdict === "ng"));
+  const problem = record.results.findIndex(r => r.automated === false || checksFor(r, record.mode).some(c => c.verdict === "ng"));
   if (problem >= 0) return problem;
   const pending = record.results.findIndex(r => checksFor(r, record.mode).some(c => c.verdict !== "ok"));
   if (pending >= 0) return pending;

@@ -107,6 +107,7 @@
   });
   // 準備の内容と順序は機能に持たせ、採用する手順は業務の呼び出しごとに指定する。
   for (const feature of scenarios.filter(s => !s.flow.some(item => item.call))) {
+    feature.aftercare = [{ kind: "cleanup", title: "申請と見積書を削除する" }];
     feature.preparations = [
       { kind: "initialize" },
       { kind: "account", role: views[feature.setup.view].role }
@@ -116,14 +117,14 @@
     { call: "F-01", prepare: { initialize: true, account: true } },
     { db: "quote", source: "F-01", amount: "38500" },
     { call: "F-04", source: "F-01", amount: "38500", prepare: { initialize: false, account: true } },
-    { call: "F-08", source: "F-04", amount: "38500", prepare: { initialize: false, account: true } }
+    { call: "F-08", cleanup: true, source: "F-04", amount: "38500", prepare: { initialize: false, account: true } }
   ];
   byId("B-02").flow = [
     { call: "F-05", prepare: { initialize: true, account: true } },
     { db: "quote", source: "F-05", amount: "35800" },
     { call: "F-07", source: "F-05", amount: "35800", prepare: { initialize: false, account: true } },
     { call: "F-04", source: "F-07", amount: "35800", prepare: { initialize: false, account: true } },
-    { call: "F-08", source: "F-04", amount: "35800", prepare: { initialize: false, account: true } }
+    { call: "F-08", cleanup: true, source: "F-04", amount: "35800", prepare: { initialize: false, account: true } }
   ];
   // 伴走モードでは、各行の期待値がそのまま判定対象になる。
   for (const step of Object.values(steps)) step.checks = [step.expected];
