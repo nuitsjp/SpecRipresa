@@ -71,8 +71,17 @@ jobs:
           Push-Location out/counter
           & $exe run C-01
           $code = $LASTEXITCODE
+          if ($code -ne 0) { Pop-Location; throw "C-01 の終了コードが $code でした。" }
+          # リセットが効かない不具合の例。手順4が不合格になり、確認ダイアログを開いた手順3の画像が残る。
+          $env:COUNTERAPP_DEFECT = 'reset'
+          & $exe run C-01
+          $code = $LASTEXITCODE
+          Remove-Item Env:COUNTERAPP_DEFECT
+          $run = Get-ChildItem runs -Directory | Sort-Object Name | Select-Object -Last 1
           Pop-Location
-          if ($code -ne 0) { throw "C-01 の終了コードが $code でした。" }
+          if ($code -ne 1) { throw "不具合の例の C-01 の終了コードが $code でした（期待値 1）。" }
+          if (-not (Test-Path "$($run.FullName)/03-after.png")) { throw 'C-01 の手順3の画像が残っていません。' }
+          exit 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:
