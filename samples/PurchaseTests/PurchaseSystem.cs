@@ -25,11 +25,14 @@ public sealed class PurchaseSystem(FriendlyApp app, PurchaseDatabase db)
     public string Screen => (string)Page.Heading.Text;
     public string UserName => (string)Shell.Person.Text;
 
-    /// <summary>メニューで利用者を切り替える。すでにその利用者なら何もしない。</summary>
+    /// <summary>
+    /// メニューで利用者を切り替える。すでにその利用者なら一度切り替えて戻し、
+    /// 事前処理で登録した下書きなどをメニューに反映させる。
+    /// </summary>
     public void SwitchAccount(string person)
     {
-        if (UserName == person) return;
         if (Screen != "メニュー") throw new InvalidOperationException("利用者はメニューでだけ切り替えられます。");
+        if (UserName == person) new WPFButtonBase(Shell.SwitchRole).EmulateClick();
         new WPFButtonBase(Shell.SwitchRole).EmulateClick();
         if (UserName != person) throw new InvalidOperationException($"{person} に切り替えられませんでした。");
     }
