@@ -61,6 +61,9 @@ dialog.flow-dialog { width:min(948px,95vw); }
 .procedure .lifecycle { background:#f5f8fc; color:var(--sub); font-size:12px; }
 .procedure .lifecycle th { font-weight:500; }
 .procedure .lifecycle :is(th,td) { padding-block:5px; vertical-align:middle; }
+.lifecycle button { display:inline; font:inherit; color:inherit; }
+.lifecycle button:enabled:hover { text-decoration:underline; }
+.lifecycle .current-prep { background:#e2edff; color:var(--blue); }
 .lifecycle .prep-tag { margin:0 7px 0 0; }
 .prep-grid { border:1px solid var(--line); border-radius:9px; margin:15px 0 10px; overflow:hidden; }
 .prep-line { display:grid; grid-template-columns:1.28fr .9fr 1.1fr .9fr; align-items:stretch; }

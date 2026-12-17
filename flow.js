@@ -84,7 +84,8 @@ function openFlow(selected) {
   const form = $("#flowForm");
   const pane = form.querySelector(".flow-pane");
   function show(part) {
-    const number = part.first === part.last ? part.first : part.first + "〜" + part.last;
+    const first = part.menuStep ?? part.first;
+    const number = scenario.numbers[first - 1] + (first === part.last ? "" : "〜" + scenario.numbers[part.last - 1]);
     for (const button of $$(".flow-list button")) button.setAttribute("aria-current", Number(button.dataset.node) === part.id ? "step" : "false");
     pane.innerHTML = `<div class="node-caption">${part.kind === "call" ? part.owner : part.kind === "db" ? "DB" : scenario.id}
       ${part.first ? "　手順 " + number : ""}</div>
@@ -93,7 +94,7 @@ function openFlow(selected) {
       <div class="node-actions">
         ${part.kind === "verify" && (!run || run.database) ? '<button type="button" data-action="database">照合内容を開く</button>' : ""}
         ${part.kind === "call" ? `<button type="button" id="openChild">${part.owner} の仕様書を開く${icon("launch", 14)}</button>` : ""}
-        ${part.first ? `<button type="button" id="showStep">手順 ${part.first} を表示${icon("right", 13)}</button>` : ""}
+        ${part.first ? `<button type="button" id="showStep">手順 ${scenario.numbers[first - 1]} を表示${icon("right", 13)}</button>` : ""}
       </div>`;
     pane.scrollTop = 0;
     const list = $(".flow-list");
@@ -106,7 +107,7 @@ function openFlow(selected) {
     };
     if ($("#showStep")) $("#showStep").onclick = () => {
       modal.close();
-      selectStep(part.first - 1);
+      selectStep(first - 1);
     };
     if (readonly) return;
     const fields = form.elements;
@@ -265,7 +266,7 @@ function flowContent(part, settings) {
         <p class="flow-tip">業務シナリオから呼び出された場合は、後続の画面で結果を確認するため、この照合は行いません。</p>`;
     case "db": {
       const update = settings.updates[part.id];
-      return `<p>手順 ${part.after} の後で、${part.source} から受け取った申請番号に見積書を紐づけます。後続の操作に必要なデータを自動で準備します。</p>
+      return `<p>手順 ${scenario.numbers[part.after - 1]} の後で、${part.source} から受け取った申請番号に見積書を紐づけます。後続の操作に必要なデータを自動で準備します。</p>
         <label class="flow-choice"><input type="checkbox" name="register" ${update.enabled ? "checked" : ""}>テストDBに見積金額を登録する</label>
         ${amountInput(update.amount, true)}
         <p class="flow-tip">後続の機能は、この金額と業務シナリオから受け取る期待金額を照合します。</p>`;

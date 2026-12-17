@@ -73,7 +73,10 @@ function composeScenario(spec, scenario) {
   }
 
   expand(scenario, null, []);
-  return { ...scenario, steps, parts, program, stepGroups: groups };
+  // 動画の区間とテスト手順番号を分け、事前準備には番号を付けない。
+  let number = 0;
+  const numbers = program.filter(op => op.number).map(op => op.kind === "ui" ? ++number : null);
+  return { ...scenario, steps, numbers, parts, program, stepGroups: groups };
 }
 
 {

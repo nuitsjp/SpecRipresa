@@ -169,7 +169,7 @@ function resultCell(result, selected, detail, i) {
     <p class="actual">${escapeText(actual)}</p>
     ${!result.automated ? '<p class="failed">自動確認失敗</p>' : waiting ? '<p class="auto-ok">自動確認済み</p>' :
       skipped ? `<p>目視未判定 ${skipped}件</p>` : ""}
-    ${showValues ? `<button class="values-link" data-record="${i}" aria-label="手順 ${i + 1} の結果の詳細">詳細${icon("right", 12)}</button>` : ""}`;
+    ${showValues ? `<button class="values-link" data-record="${i}" aria-label="手順 ${scenario.numbers[i]} の結果の詳細">詳細${icon("right", 12)}</button>` : ""}`;
 }
 
 function checkChoices(n) {
@@ -179,15 +179,16 @@ function checkChoices(n) {
   </div>`;
 }
 
-function lifecycleRows(feature, call, settings, after) {
+function lifecycleRows(feature, call, settings, after, detail) {
   const actions = after ? feature.aftercare : feature.preparations;
   return actions.map(action => {
     const kind = action.kind;
-    if (kind === "account" && call && call.first < call.menuStep) return "";
+    const clip = kind === "account" && call && call.first < call.menuStep;
     const enabled = !call || settings[kind][call.id];
     const event = run?.procedures.find(e => e.kind === kind && (!call || e.part === call.id));
     const label = action.title ?? (kind === "account" ? accountName(action.role) + "に切り替える" : "DBを初期化する");
-    return `<tr><th colspan="3"><span class="prep-tag">${after ? "事後処理" : "事前準備"}</span> ${label}</th>
+    const title = clip && !detail ? `<button type="button" data-step="${call.first - 1}" ${busy() ? "disabled" : ""}>${label}</button>` : label;
+    return `<tr class="${clip && index === call.first - 1 ? "current-prep" : ""}"><th colspan="3"><span class="prep-tag">${after ? "事後処理" : "事前準備"}</span> ${title}</th>
       <td>${event ? partBadge(event.status) : !enabled ? partBadge("skip") : run ? "未実行" : "自動実行"}</td></tr>`;
   }).join("");
 }
@@ -206,10 +207,9 @@ function stepTable(detail = false) {
     const feature = part.kind === "call" && scenarioById(part.owner);
     const target = feature || scenario;
     const call = feature ? part : null;
-    const before = i + 1 === (call?.first ?? 1) ? lifecycleRows(target, call, settings, false) : "";
-    const after = i + 1 === (call?.last ?? scenario.steps.length) ? lifecycleRows(target, call, settings, true) : "";
+    const before = i + 1 === (call?.first ?? 1) ? lifecycleRows(target, call, settings, false, detail) : "";
+    const after = i + 1 === (call?.last ?? scenario.steps.length) ? lifecycleRows(target, call, settings, true, detail) : "";
     const switching = feature && i + 1 < part.menuStep;
-    const omitted = switching && !settings.account[part.id];
     const featureHeading = feature && part.first === i + 1 ? `<tbody class="feature-heading"><tr>
       <th colspan="4"><div>${icon("folder", 16)}<span>${escapeText(feature.path.at(-1))}</span>
         ${icon("right", 13)}<small>${feature.id}</small>${escapeText(feature.title)}
@@ -217,21 +217,23 @@ function stepTable(detail = false) {
           ${icon("tune",13)}${preparationLabel(part, settings)}
         </button></div></th>
     </tr></tbody>` : "";
+    const prefix = featureHeading + (before ? `<tbody class="lifecycle${switching && selected ? " selected" : ""}">${before}</tbody>` : "");
+    if (switching) return prefix;
     const groupHeading = group?.first === i + 1 ? `<tbody class="step-group"><tr>
       <th colspan="4"><div>${icon("layers", 16)}<span id="${groupId}">${escapeText(group.name)}</span>
-        <small>手順 ${group.first}${group.last === group.first ? "" : "〜" + group.last}</small></div></th>
+        <small>手順 ${scenario.numbers[group.first - 1]}${group.last === group.first ? "" : "〜" + scenario.numbers[group.last - 1]}</small></div></th>
     </tr></tbody>` : "";
     const heading = detail
       ? `<div class="step-title">${step.title}</div>`
       : `<button class="step-title" data-step="${i}" ${busy() ? "disabled" : ""} ${selected ? 'aria-current="step"' : ""}>${step.title}</button>`;
-    return `${featureHeading}${before ? `<tbody class="lifecycle">${before}</tbody>` : ""}${groupHeading}<tbody class="step${feature ? " feature-step" : ""}${selected && !detail ? " selected" : ""}" ${group ? `aria-labelledby="${groupId}"` : ""}>
+    return `${prefix}${groupHeading}<tbody class="step${feature ? " feature-step" : ""}${selected && !detail ? " selected" : ""}" ${group ? `aria-labelledby="${groupId}"` : ""}>
       <tr>
-        <th scope="rowgroup" class="step-number"><span class="num">${i + 1}</span></th>
+        <th scope="rowgroup" class="step-number"><span class="num">${scenario.numbers[i]}</span></th>
         <th scope="rowgroup" class="operation">
-          ${switching ? '<span class="prep-tag">事前準備</span>' : ""}${heading}<p>${escapeText(step.action)}</p>
+          ${heading}<p>${escapeText(step.action)}</p>
         </th>
-        <td class="expected" ${asking ? 'id="check-label-0"' : ""}>${switching ? "判定なし" : step.expected}</td>
-        <td class="outcome">${omitted ? partBadge("skip") : switching ? (result ? partBadge("ok") : run ? "未実行" : "自動実行") : resultCell(result, selected, detail, i)}${asking ? checkChoices(0) : ""}</td>
+        <td class="expected" ${asking ? 'id="check-label-0"' : ""}>${step.expected}</td>
+        <td class="outcome">${resultCell(result, selected, detail, i)}${asking ? checkChoices(0) : ""}</td>
       </tr>
       ${result?.comment && (detail || selected) ? `<tr class="comment-row"><td colspan="4">判定コメント　${escapeText(result.comment)}</td></tr>` : ""}
     </tbody>${verificationRow(i + 1, detail)}${after ? `<tbody class="lifecycle">${after}</tbody>` : ""}`;
@@ -245,11 +247,11 @@ function stepTable(detail = false) {
 
 function renderSteps(scroll = false) {
   renderFlow();
-  $("#stepCount").textContent = view === "database" ? "手順 " + (index + 1) + " の後" : (index + 1) + " / " + scenario.steps.length;
+  $("#stepCount").textContent = view === "database" ? "手順 " + (index + 1) + " の後" : scenario.numbers[index] ? scenario.numbers[index] + " / " + testCount(scenario) : "事前準備";
   const area = $("#steps");
   area.innerHTML = stepTable();
   if (scroll) {
-    const selected = area.querySelector(".verification-row.selected, .step.selected");
+    const selected = area.querySelector(".verification-row.selected, .step.selected, .lifecycle.selected");
     const head = area.querySelector("thead").offsetHeight;
     let start = selected;
     while (start.previousElementSibling.matches(".step-group,.feature-heading,.lifecycle")) start = start.previousElementSibling;
@@ -265,7 +267,7 @@ function renderContext() {
   let content;
   if (busy()) {
     const label = phase === "waiting" ? "目視確認" : phase === "running" ? "実行中" : "一時停止中";
-    content = `<span class="live ${phase}">${label}</span>手順 ${index + 1}　${step.title}`;
+    content = `<span class="live ${phase}">${label}</span>${scenario.numbers[index] ? "手順 " + scenario.numbers[index] : "事前準備"}　${step.title}`;
   } else if (part.kind === "call" && index + 1 < part.menuStep && !flowSettings().account[part.id]) {
     content = "この切り替えは省略します。標準手順の参考映像を表示しています。";
   } else if (phase === "review") {
@@ -287,7 +289,7 @@ function renderGate() {
     panel.replaceChildren();
     return;
   }
-  const title = view === "database" ? "DB照合結果の確認" : `手順 ${index + 1} の確認`;
+  const title = view === "database" ? "DB照合結果の確認" : `手順 ${scenario.numbers[index]} の確認`;
   panel.innerHTML = `<div id="gate">
     <h3>${icon("eye")}${title} <span>${run.failure ? "差分があるため判定後に不合格で終了します" : "合格・不合格を選ぶと次に進みます"}</span></h3>
     <input id="comment" type="text" placeholder="コメント（任意・判定前に入力）" aria-label="判定コメント" maxlength="240">
