@@ -31,6 +31,13 @@ function execute(id, configure, mode = "auto", verdict = () => "ok") {
   return run;
 }
 
+// 業務が途中で止まっても、申請と見積書の削除を1回だけ行う。
+function assertRemovedOnce(run) {
+  const scenario = scenarioById(run.scenario);
+  const removals = run.procedures.filter(e => e.kind === "cleanup" && e.status === "ok" && scenario.parts[e.part].kind === "call");
+  assert.equal(removals.length, 1);
+}
+
 const callOf = (scenario, owner) => scenario.parts.find(p => p.kind === "call" && p.owner === owner);
 const events = (run, part) => Array.from(run.procedures.filter(e => e.part === part.id), e => e.kind + " " + e.status);
 
@@ -123,6 +130,7 @@ test("呼び出し先で DB を初期化すると、再申請後の金額が単�
   assert.equal(reset.failure.kind, "pre");
   assert.equal(reset.failure.actual.quote, "38500");
   assert.equal(reset.results.length, callOf(scenario, "F-04").menuStep - 1);
+  assertRemovedOnce(reset);
   assertFinished(reset);
 });
 
@@ -133,6 +141,7 @@ test("見積書が未登録または金額不一致の場合は承認しない",
     assert.equal(run.failure.owner, "F-04");
     assert.match(run.failure.text, /見積金額/);
     assert.equal(run.results.length, callOf(scenario, "F-04").menuStep - 1);
+    assertRemovedOnce(run);
     assertFinished(run);
   }
 });
@@ -142,6 +151,7 @@ test("アカウント切り替えを省略すると前提条件で停止する",
   assert.equal(run.failure.owner, "F-04");
   assert.equal(run.failure.kind, "pre");
   assert.match(run.failure.text, /森 健太が必要/);
+  assertRemovedOnce(run);
 });
 
 test("単独実行の事前処理を変えて前提条件が崩れたら画面操作を開始しない", () => {
@@ -187,8 +197,7 @@ test("全件合格なら画像と動画を残さず、失敗した機能の実�
   });
 });
 
-// 中断時は実行中の機能の事後処理を設定どおりに扱う。失敗時にデータを必ず削除するかは未決定（README 参照）。
-test("発行された申請番号が違う場合や中断時も、DB 更新に進まず実行中の機能の事後処理で終える", () => {
+test("発行された申請番号が違う場合や中断時も、DB 更新に進まず、残りの有効な事後処理を1回だけ実行する", () => {
   const scenario = scenarioById("B-01");
   const f01 = callOf(scenario, "F-01");
   for (const stopped of [false, true]) {
@@ -209,7 +218,7 @@ test("発行された申請番号が違う場合や中断時も、DB 更新に�
     assert.equal(summary(run).status, stopped ? "stopped" : "ng");
     assert.ok(!run.procedures.some(e => e.kind === "db"));
     const cleanups = run.procedures.filter(e => e.kind === "cleanup");
-    assert.deepEqual(Array.from(cleanups, e => e.owner + " " + e.status), ["F-01 skip", "B-01 ok"]);
+    assert.deepEqual(Array.from(cleanups, e => e.owner + " " + e.status), ["F-08 ok", "B-01 ok"]);
     assertFinished(run);
   }
 });
