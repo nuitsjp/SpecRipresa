@@ -138,6 +138,11 @@ kbd { background:white; border:1px solid #dce2eb; border-radius:4px; font:12px/1
 .procedure tbody td,.procedure th+th { border-left:1px solid #e7ecf3; }
 .procedure .step-group th { background:#edf2fa; padding:7px 18px; font-weight:650; color:#354969; }
 .step-group div { display:flex; align-items:center; gap:10px; }
+.procedure .feature-heading th { padding:9px 14px; background:#dfe9ff; color:#193e96; font-weight:650; }
+.feature-heading div { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.feature-heading small { background:#fff; color:#294fbc; padding:0 6px; border-radius:4px; font-size:12px; }
+.feature-heading + .step-group div,.feature-step + .step-group:has(+ .feature-step) div { padding-left:14px; }
+.procedure .feature-step:not(.selected) .step-number { box-shadow:inset 3px 0 #b4c9fa; }
 .step-group svg { color:#5876ad; }
 .step-group small { color:#607492; font-size:12px; font-weight:500; white-space:nowrap; }
 .step[aria-labelledby] .step-number { box-shadow:inset 3px 0 #beceea; }
