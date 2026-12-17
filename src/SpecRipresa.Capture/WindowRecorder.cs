@@ -138,7 +138,7 @@ public sealed class WindowRecorder : IEvidenceRecorder
                 added = [.. found.Where(h => !others.ContainsKey(h))];
             }
             foreach (var c in closed) c.Dispose();
-            var captures = added.Select(h => new WindowCapture(h, device, Compose)).ToList();
+            var captures = added.Select(Open).OfType<WindowCapture>().ToList();
             bool reordered;
             lock (gate)
             {
@@ -149,6 +149,19 @@ public sealed class WindowRecorder : IEvidenceRecorder
             foreach (var c in captures) c.Start();
             if (closed.Count > 0 || reordered) Compose();
             return captures.Count > 0;
+        }
+    }
+
+    // 見つけてから録画を始めるまでに閉じたウィンドウは録画できないため飛ばす。
+    private WindowCapture? Open(IntPtr handle)
+    {
+        try { return new WindowCapture(handle, device, Compose); }
+        catch (ArgumentException) when (!IsWindowVisible(handle)) { return null; }
+        catch (ArgumentException e)
+        {
+            var name = new System.Text.StringBuilder(256);
+            GetClassName(handle, name, name.Capacity);
+            throw new InvalidOperationException($"ウィンドウ（クラス {name}）を録画できません。", e);
         }
     }
 
@@ -360,6 +373,9 @@ public sealed class WindowRecorder : IEvidenceRecorder
 
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int capacity);
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out Rect value, int size);
