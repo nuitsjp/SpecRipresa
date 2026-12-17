@@ -85,6 +85,8 @@
           <TextBlock x:Name="Person" VerticalAlignment="Center" FontSize="16" Margin="9,0,17,0" FontWeight="SemiBold"/>
           <Button x:Name="SwitchRole" AutomationProperties.AutomationId="SwitchRole" Height="33" FontSize="14"
               Padding="12,0" Click="ChangeRole"/>
+          <Button x:Name="MenuButton" Content="メニュー" Height="33" FontSize="14" Padding="12,0" Visibility="Collapsed"
+              Click="ReturnToMenu"/>
         </StackPanel>
       </Grid>
     </Border>
