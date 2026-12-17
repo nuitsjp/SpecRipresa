@@ -101,3 +101,31 @@ function reviewIndex(record) {
   if (pending >= 0) return pending;
   return Math.max(0, record.results.length - 1);
 }
+
+// 履歴には失敗した呼び出しの証跡だけを残す。単独実行では全手順が同じシナリオに属する。
+function retainErrorMedia(record) {
+  const target = scenarioById(record.scenario);
+  const failed = new Set();
+  const scope = part => target.parts[part].kind === "call" ? part : target.id;
+  if (record.failure) failed.add(scope(record.failure.part));
+  if (record.database?.checks?.some(c => c.verdict === "ng")) failed.add(target.id);
+  for (const result of record.results) {
+    if (result.automated === false || result.checks.some(c => c.verdict === "ng")) failed.add(scope(result.part));
+  }
+  record.mediaOwners = [];
+  record.results.forEach((result, i) => {
+    if (!failed.has(scope(result.part))) {
+      delete result.before;
+      delete result.after;
+      delete result.movie;
+      return;
+    }
+    const part = target.parts[result.part];
+    if (!record.mediaOwners.includes(result.owner)) record.mediaOwners.push(result.owner);
+    if (part.kind === "call") {
+      result.movie = "media/" + target.id + "-" + result.owner + ".webm";
+      result.startSeconds = (i + 1 - part.first) * sample.secondsPerStep;
+      result.endSeconds = result.startSeconds + sample.secondsPerStep;
+    }
+  });
+}

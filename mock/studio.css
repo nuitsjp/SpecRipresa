@@ -495,3 +495,12 @@ dialog.group-editor { width:min(850px,94vw); }
   .dialog-actions button { padding-inline:8px; }
   .stage { padding:8px; }
 }
+
+.viewer.recording > :is(.stage,#transport,#context),.viewer.recording #viewModes { display:none; }
+#evidence { padding:20px; overflow:auto; font-size:14px; line-height:1.8; color:var(--body); }
+#evidence h3 { margin-bottom:10px; }
+#evidence p { margin:12px 0; overflow-wrap:anywhere; }
+#evidence small { display:block; color:var(--sub); }
+#evidence img,#evidence video { width:100%; border:1px solid var(--line); border-radius:8px; margin-top:8px; }
+#evidence details { margin-top:12px; }
+#evidence summary { color:var(--blue); cursor:pointer; }

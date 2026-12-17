@@ -35,7 +35,7 @@ function help() {
     <p>伴走モードではテスト本体とDB照合で止まります。事前準備と事後処理は判定せずに進みます。必要なら先にコメントを入力してください。結果欄で「合格」か「不合格」を選ぶと判定を記録し、次の行に進みます。</p>
     <p>どちらのモードも、事前に用意した動画と画面の値を使います。メニューと一覧はモック用の画面です。下の再生ボタンだけでは判定や履歴は残りません。</p>
     <h3>${icon("history")}結果を見直す</h3>
-    <p>実行履歴から記録を選び、手順ごとに動画と判定を見直せます。「結果を保存」で記録を JSON 形式で保存できます。</p>
+    <p>実行履歴から記録を選び、判定とコメントを見直せます。画像と動画はエラーが発生したシナリオだけに残ります。「結果を保存」で記録を JSON 形式で保存できます。</p>
     <h3>${icon("tune")}分類を変える</h3>
     <p>「分類設定」で階層の追加・削除・並べ替えができます。分類と履歴はこのブラウザー内に保存し、外部へ送信しません。</p>
   </div>`);
@@ -175,6 +175,7 @@ function showWorkspace() {
 }
 
 function historyPage() {
+  $("#evidence video")?.pause();
   movie.pause();
   $("#workspace").hidden = true;
   $("#history").hidden = false;
@@ -185,7 +186,7 @@ function historyPage() {
     const target = scenarios.find(s => s.id === record.scenario);
     return `<button class="run-row" data-run="${i}">
       <span><strong class="badge ${info.status}">${statusText[info.status]}</strong></span>
-      <span><small>${record.scenario}</small>${escapeText(record.title)}</span><span>${dateText(record.started)}</span>
+      <span><small>${record.scenario}</small>${escapeText(record.title)}<small>${record.mediaOwners.length ? "画像・動画　" + record.mediaOwners.join("、") : "画像・動画なし"}</small></span><span>${dateText(record.started)}</span>
       <span>${modeLabel[record.mode]}</span><span>${info.auto} / ${testCount(target)}${record.database ? `<small>DB　${record.database.differences.length ? "差分 " + record.database.differences.length + "件" : "一致"}</small>` : ""}</span>
       <span>${record.mode === "guided" ? verdictSummary(info, target) : ""}</span>${icon("right", 15)}
     </button>`;
@@ -193,7 +194,7 @@ function historyPage() {
   $("#history").innerHTML = `<div class="history-inner">
     <div class="history-title"><h1>実行履歴</h1><span class="count">${runs.length}</span>
       <div class="spacer"></div>${button("spec", "テスト仕様書へ", "back")}</div>
-    <p>実行時の判定とコメントを、手順ごとの画像や動画と一緒に確認できます。</p>
+    <p>判定とコメントは全件保存します。画像と動画はエラーが発生したシナリオだけに残ります。</p>
     ${rowsOrEmpty(items)}</div>`;
 }
 
