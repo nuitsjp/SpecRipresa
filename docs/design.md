@@ -19,12 +19,13 @@
 | SpecRipresa.Studio | ローカル Web サーバー、ブラウザー UI（モックの HTML・JS を移植）、CLI 引数、実行履歴の保存 | Core、Runner |
 | samples/PurchaseApp | テスト対象の WPF アプリ | なし |
 | samples/PurchaseTests | 備品購入のテスト仕様書。システムクラスとシナリオを定義し、`SpecRipresaHost.Run` を呼ぶ実行ファイル | Studio、Wpf.Friendly、Capture |
+| samples/CounterApp・CounterTests | 別の WPF アプリから NuGet パッケージで使う例 | Studio、Wpf.Friendly、Capture（パッケージ） |
 
 公開 OSS には特定製品のコード、データ、依存関係を含めません。製品側は自分のテストプロジェクトでシステムクラスを実装し、既存の操作ライブラリや DB 処理をそこから呼び出します。
 
 ```csharp
 // samples/PurchaseTests/Program.cs
-return await SpecRipresaHost.Run(args, new PurchaseSystemFactory());
+return SpecRipresaHost.Run(args, new PurchaseSystemFactory(), ["業務", "機能"]);  // 3つ目は分類名の初期値
 // 引数なし: Studio を起動してブラウザーを開く
 // run F-01 --mode auto: 無人実行し、終了コード 0（合格）/ 1（不合格）/ 2（中断・実行エラー）を返す
 ```
@@ -37,13 +38,13 @@ return await SpecRipresaHost.Run(args, new PurchaseSystemFactory());
 | --- | --- | --- |
 | シナリオ（機能） | `Feature<TSystem, TInput, TOutput>` | 事前処理、前提条件、手順、事後条件と出力、事後処理を持つ。単独でも呼び出し先としても実行できる |
 | シナリオ（業務） | `Business<TSystem>` | 機能の呼び出しと準備（DB 登録など）を `Flow` で順に並べる。自分では画面を操作しない |
-| 分類 | `Scenario.Path` と `ProjectSettings.Levels` | シナリオは分類の値だけを持つ。階層名は設定で変えられ、呼び出し関係とは独立している |
+| 分類 | `Path` と `SpecRipresaHost.Run` の `levels` | シナリオは分類の値だけを持つ。分類名と値は Studio で変えられ、呼び出し関係とは独立している |
 | 手順 | `Step` | 番号の対象。操作の文言、期待値の文言、操作、自動確認、取得値 |
-| グループ | `StepGroup` | 1段階だけ。同じ機能の連続した手順をまとめる |
+| グループ | `Step.Group` | 1段階だけ。同じ機能で続く同じ名前の手順をまとめる。Studio で変えられる |
 | 事前処理・事後処理 | `Preparation` | DB 初期化、アカウント切り替え、データ削除。番号を付けず判定しない |
 | 準備（業務の DB 更新） | `Setup`（`Flow.Prepare` で追加） | 呼び出しの間に入れる処理。例：見積金額の登録 |
 | DB 照合 | `DatabaseVerification` | 登録を伴う手順の直後に複数テーブルの行と列を照合する。機能の単独実行でだけ行う |
-| 実行設定 | `Prepare`（All・AccountOnly・None）と `cleanup` | 呼び出しごとの DB 初期化・アカウント切り替え・データ削除のオンオフ。既定値を C# に書く。Studio での変更はフェーズ6で実装する |
+| 実行設定 | `Prepare`（All・AccountOnly・None）と `cleanup` | 呼び出しごとの DB 初期化・アカウント切り替え・データ削除のオンオフ。既定値を C# に書き、Studio で変えられる |
 | 実行記録 | `RunRecord`・`CallRecord` | モード、結果、失敗の理由。呼び出しごとに入力・出力、処理記録、手順ごとの結果・判定・コメント、証跡の参照 |
 
 ### システムクラス
@@ -165,7 +166,7 @@ public sealed class ApplyToApproval : Business<PurchaseSystem>
 ```
 
 - `f.Call` は呼び出しの参照を返します。`submitted.Output` は F-01 の事後条件を満たした後にだけ読めます。入力を作る処理（`() => ...`）と準備の処理は、その呼び出しの直前に評価します。仕様書には入力の説明文（「F-01 の申請番号を引き継ぐ。…」）を呼び出しの見出しに表示します。
-- `Prepare.All` は DB 初期化とアカウント切り替え、`Prepare.AccountOnly` はアカウント切り替えだけを行います。`cleanup` は呼び出しの後にデータを削除するかどうかです。Studio で呼び出しごとに変える機能はフェーズ6で実装します。
+- `Prepare.All` は DB 初期化とアカウント切り替え、`Prepare.AccountOnly` はアカウント切り替えだけを行います。`cleanup` は呼び出しの後にデータを削除するかどうかです。Studio の「実行設定」で呼び出しごとに変えられます。
 - 業務の中では DB 照合を行いません。後続の画面（この例では F-08）で登録結果を確かめます。
 - 手順の番号は業務全体の通し番号（B-01 は1〜14）にします。
 
@@ -197,7 +198,7 @@ public sealed class ApplyToApproval : Business<PurchaseSystem>
 
 - 機能は入力型と出力型を宣言します。F-01 は入力なし・出力 `RequestRef(Number, Amount)`、F-04 は入力・出力とも `RequestRef`、F-08 は入力 `RequestRef`・出力なしです。
 - 出力は事後条件を満たしたときだけ確定します。事後条件を満たさなければその時点で実行を止めるため、後続の呼び出しは必ず前の出力を受け取ります。
-- 記録（`record.json` の `calls[].input`・`calls[].output`）には各呼び出しの入力と出力を残します。Studio での表示（モックの「処理記録」）はフェーズ6で実装します。
+- 記録（`record.json` の `calls[].input`・`calls[].output`）には各呼び出しの入力と出力を残します。Studio では業務の呼び出しの見出しの行を選ぶと、実行設定と入力・出力を「処理記録」として表示します。
 
 ## 証跡
 
@@ -221,7 +222,17 @@ public sealed class ApplyToApproval : Business<PurchaseSystem>
 | DB 照合 | 比較と差分の表示、`TableSnapshot`（テーブル名・キー・列の値） | 対象行を読み出して `TableSnapshot` を返す処理 |
 | 録画 | `IEvidenceRecorder` と Windows Graphics Capture の実装 | 通常は不要。録画できない環境では録画なしの実装を指定する |
 
-別の WPF アプリで使うときは、テストプロジェクトを作り、システムクラスとシナリオを書いて `SpecRipresaHost.Run` を呼ぶだけです。SpecRipresa の本体は変更しません。
+別の WPF アプリで使うときは、テストプロジェクトを作り、システムクラスとシナリオを書いて `SpecRipresaHost.Run` を呼ぶだけです。SpecRipresa の本体は変更しません。パッケージから使う例は [samples/CounterTests](../samples/CounterTests) にあり、手順は [README](../README.md#別の-wpf-アプリで使う) にあります。
+
+Studio で変えた分類、グループ、実行設定は、テストプロジェクトの `specripresa.settings.json` に次の形で保存します（例は抜粋）。ファイルにない項目は C# の定義を使い、すべて初期設定に戻すとファイルを削除します。`layout` は分類名とすべてのシナリオの分類、`groups` は手順の通し番号順のグループ名（`null` はグループなし）、`calls` は呼び出し順の実行設定です。
+
+```json
+{
+  "layout": { "levels": ["業務", "機能"], "paths": { "B-01": ["備品購入", ""], "F-01": ["備品購入", "購入申請"] } },
+  "groups": { "F-05": ["申請を確認する", "申請を確認する", null, null] },
+  "calls": { "B-02": [{ "initialize": true, "account": true, "cleanup": false }] }
+}
+```
 
 ## 決定事項
 

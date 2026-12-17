@@ -2,7 +2,7 @@
 
 **テスト手順を読みながら、動く画面を見て、判断が必要なところで一緒に確かめる。**
 
-SpecRipresa（スペックリプレーザ）は、WPF アプリのテスト仕様書を自動モードと伴走モードで実行し、失敗した箇所を画面・動画・取得値から調べるためのツールです。備品購入申請を題材に、ブラウザーだけで動く**操作モック**（全10シナリオ）と、実際の WPF アプリを操作・録画する**実装**（現在は F-01、F-04、F-08 と、それらを呼び出す B-01）があります。モックは収録済みの画像・動画と模擬データで動作します。実装までの計画は [Issue #1](https://github.com/nuitsjp/SpecRipresa/issues/1) にあります。
+SpecRipresa（スペックリプレーザ）は、WPF アプリのテスト仕様書を自動モードと伴走モードで実行し、失敗した箇所を画面・動画・取得値から調べるためのツールです。備品購入申請を題材に、ブラウザーだけで動く**操作モック**（全10シナリオ）と、実際の WPF アプリを操作・録画する**実装**（同じ全10シナリオを C# で定義）があります。モックは収録済みの画像・動画と模擬データで動作します。実装までの計画は [Issue #1](https://github.com/nuitsjp/SpecRipresa/issues/1) にあります。
 
 **[ブラウザーでモックを開く](https://nuitsjp.github.io/SpecRipresa/index.html)**　·　[テスト仕様書を読む](docs/purchase.md)　·　[サンプル一式をダウンロード](https://github.com/nuitsjp/SpecRipresa/archive/refs/heads/main.zip)　·　[WPF サンプルのコード](samples/PurchaseApp)
 
@@ -90,11 +90,11 @@ SpecRipresa（スペックリプレーザ）は、WPF アプリのテスト仕�
 - 判定結果とコメントは、すべての実行で履歴に残します。
 - 全件合格した実行には画像・動画を残しません。失敗した場合は、失敗したシナリオの実行済み区間だけを残します。業務では失敗した呼び出し先の機能の区間だけです（例: B-01 の F-04 で失敗したときは F-04 の区間だけ）。
 - 履歴を開いても、仕様書の実行モードの選択は変わりません。「再実行」は記録時のモード、実行設定、グループを使い、判定はやり直します。
-- 分類、グループ、実行設定、実行履歴はそのブラウザーのローカルストレージに保存します。配布ファイルや過去の実行結果は書き換わりません。
+- モックでは、分類、グループ、実行設定、実行履歴をそのブラウザーのローカルストレージに保存します。配布ファイルや過去の実行結果は書き換わりません。実装での保存先は [Studio で設定を変える](#studio-で設定を変える) にあります。
 
 ## 実アプリでシナリオを実行する
 
-[samples/PurchaseTests](samples/PurchaseTests) は C# で書いた F-01、F-04、F-08、B-01 のテスト仕様書です。この実行ファイルが、ブラウザーで閲覧・実行する Studio と、コマンドラインの無人実行を兼ねます。Windows 11 22H2 以降、.NET 10 SDK、PATH 上の FFmpeg が必要です。リポジトリのルートで実行します。
+[samples/PurchaseTests](samples/PurchaseTests) は C# で書いた全10シナリオ（業務2件、機能8件）のテスト仕様書です。この実行ファイルが、ブラウザーで閲覧・実行する Studio と、コマンドラインの無人実行を兼ねます。Windows 11 22H2 以降、.NET 10 SDK、PATH 上の FFmpeg が必要です。リポジトリのルートで実行します。
 
 ```powershell
 dotnet run --project samples/PurchaseTests -c Release              # Studio を起動し、ブラウザーで http://127.0.0.1:5280/ を開く
@@ -139,7 +139,21 @@ Remove-Item Env:PURCHASEAPP_DEFECT
 
 ![B-01 の F-04 で、承認後も状態が「承認待ち」のまま決裁ボタンが残り、不合格になった記録](docs/run-business.png)
 
-[.github/workflows/scenarios.yml](.github/workflows/scenarios.yml) は、GitHub Actions の Windows ランナーで4件の正常例と2件の不具合の例を無人実行し、終了コードと残った証跡を確かめます。
+B-02 は F-05 で差し戻し → 見積金額 35,800 円を登録 → F-07 で金額を修正して再申請 → F-04 で承認 → F-08 で結果を照会します。F-05 の申請番号を F-07 に、F-07 の申請番号と修正後の金額を F-04 と F-08 に引き継ぎます。
+
+### Studio で設定を変える
+
+Studio で変えた設定は、テストプロジェクトのフォルダーの `specripresa.settings.json` に保存します。このファイルをコミットすると、ほかの担当者の Studio とコマンドライン（CI を含む）の実行に同じ設定を使えます。すべて初期設定に戻すとファイルを削除します。初期設定は C# の定義です。
+
+| 設定 | 開き方 | 内容 |
+| --- | --- | --- |
+| 実行設定 | 業務の手順表の右上の「実行設定」 | 呼び出しごとに DB 初期化、アカウント切り替え、データ削除を行うかを選びます。省略した処理は手順表に「省略」と表示します。業務の呼び出しの見出しの行を選ぶと、その呼び出しの実行設定と、受け取った入力・出力（処理記録）を右に表示します。 |
+| 分類設定 | シナリオ一覧の下の「分類設定」 | 分類名（列）と各シナリオの分類の値を編集します。階層の追加と削除もできます。空欄の階層は飛ばします。分類名の初期値は `SpecRipresaHost.Run` に渡した名前（サンプルでは「業務」「機能」）です。 |
+| グループ | 手順表の右上の「グループ」 | 手順ごとにグループ名を入れます。同じ機能で続く同じ名前の手順を1つのグループとして表示します。業務では、保存するまで呼び出し先の機能のグループを使います。 |
+
+「再実行」は記録したときのモードと実行設定で実行します。分類とグループは実行結果に影響しないため、再実行の時点の設定を使います。
+
+[.github/workflows/scenarios.yml](.github/workflows/scenarios.yml) は、GitHub Actions の Windows ランナーで全10シナリオの正常例と2件の不具合の例を無人実行し、終了コードと残った証跡を確かめます。続けて SpecRipresa の NuGet パッケージを作り、[別の WPF アプリで使う](#別の-wpf-アプリで使う)の例をパッケージからビルドして実行します。
 
 | プロジェクト | 役割 |
 | --- | --- |
@@ -148,9 +162,35 @@ Remove-Item Env:PURCHASEAPP_DEFECT
 | [src/SpecRipresa.Wpf.Friendly](src/SpecRipresa.Wpf.Friendly) | Friendly による起動・接続と、.NET 9 以降で必要な MessagePack のシリアライザー |
 | [src/SpecRipresa.Capture](src/SpecRipresa.Capture) | Windows Graphics Capture による録画と画像の保存。FFmpeg で動画を書き出す |
 | [src/SpecRipresa.Studio](src/SpecRipresa.Studio) | ローカル Web サーバーとブラウザー UI、コマンドライン |
-| [samples/PurchaseTests](samples/PurchaseTests) | 備品購入申請のシステムクラス（画面操作と DB 操作）と F-01、F-04、F-08、B-01 の定義 |
+| [samples/PurchaseTests](samples/PurchaseTests) | 備品購入申請のシステムクラス（画面操作と DB 操作）と全10シナリオの定義 |
+| [samples/CounterTests](samples/CounterTests) | パッケージから SpecRipresa を使う例。[samples/CounterApp](samples/CounterApp) を操作する C-01 の定義 |
 
-B-02 と F-02、F-03、F-05〜F-07、Studio の実行設定（呼び出しごとの事前処理・事後処理の切り替え）はフェーズ6で実装します。現在は C# の定義に書いた既定の設定で実行します。録画について確認できていない点は [#3](https://github.com/nuitsjp/SpecRipresa/issues/3)〜[#5](https://github.com/nuitsjp/SpecRipresa/issues/5) にあります。
+録画と伴走モードについて確認できていない点は [#3](https://github.com/nuitsjp/SpecRipresa/issues/3)〜[#6](https://github.com/nuitsjp/SpecRipresa/issues/6) にあります。
+
+## 別の WPF アプリで使う
+
+SpecRipresa は5つの NuGet パッケージ（`SpecRipresa.Core`、`Runner`、`Wpf.Friendly`、`Capture`、`Studio`）として配布します。パッケージは nuget.org に公開していないため、リポジトリのルートで作り、ローカルのフォルダーから参照します。
+
+```powershell
+foreach ($project in 'Core', 'Runner', 'Wpf.Friendly', 'Capture', 'Studio') { dotnet pack "src/SpecRipresa.$project" -c Release }
+```
+
+`artifacts/packages` にバージョン 0.1.0 のパッケージができます。[samples/CounterTests](samples/CounterTests) を例に、テストプロジェクトを次のように作ります。
+
+1. コンソールアプリを作り、[CounterTests.csproj](samples/CounterTests/CounterTests.csproj) と同じ設定にします。`TargetFramework` は `net10.0-windows10.0.22621.0`（録画に Windows 11 22H2 の API を使うため）、`PlatformTarget` は `x64`、`UseWPF` は `true` です。Friendly のパッケージは .NET Framework 向けのため、`NoWarn` に `NU1701` を加えます。`Product` は Studio の見出しになります。
+2. `SpecRipresa.Studio`、`SpecRipresa.Wpf.Friendly`、`SpecRipresa.Capture` を `PackageReference` で参照し、[nuget.config](samples/CounterTests/nuget.config) でパッケージのフォルダーを取得先に加えます。`SpecRipresa.Studio` は `specripresa.settings.json` の場所を実行ファイルに埋め込むビルド設定を含みます。
+3. テスト対象のアプリを操作するシステムクラスと、起動・終了を行うファクトリーを作ります（[CounterSystem.cs](samples/CounterTests/CounterSystem.cs)）。
+4. `Feature` を継承して機能シナリオを定義します（[CountUp.cs](samples/CounterTests/CountUp.cs)）。
+5. `Program.cs` で `SpecRipresaHost.Run(args, new CounterSystemFactory(), ["機能"])` を呼びます。3つ目の引数は分類名の初期値です。
+
+```powershell
+dotnet run --project samples/CounterTests -c Release              # Studio を起動する
+dotnet run --project samples/CounterTests -c Release -- run C-01  # 自動モードで無人実行する
+```
+
+実行には PATH 上の FFmpeg と、画面を取得できる Windows のデスクトップが必要です。リモートデスクトップを切断したセッションでは録画できず、「ウィンドウの画面を取得できません。」というエラーで終了します。
+
+![CounterTests の Studio。C-01 の手順と、回数を増やす手順のグループが表示される](docs/counter.png)
 
 ## モックで再現できる範囲と実装が必要な機能
 
@@ -163,7 +203,7 @@ B-02 と F-02、F-03、F-05〜F-07、Studio の実行設定（呼び出しごと
 | 実行と保存 | ブラウザーだけで動き、設定と履歴はローカルストレージに保存します。 | ブラウザーから実アプリの実行を指示する。CLI と Windows 上の CI で無人実行する。 |
 | テスト定義 | JavaScript のサンプル定義（`mock/specification.js`、`mock/navigation.js`）です。 | C# でテストを定義し、仕様書の表示と両モードの実行で共有する。 |
 
-F-01、F-04、F-08、B-01 については、上の表の「実装で必要なこと」を [実アプリでシナリオを実行する](#実アプリでシナリオを実行する) で実現しました。[WPF サンプル](samples/PurchaseApp)には、メニュー、自分の申請の一覧、承認待ち一覧、申請の詳細、SQLite の DB を追加しています。
+全10シナリオについて、上の表の「実装で必要なこと」を [実アプリでシナリオを実行する](#実アプリでシナリオを実行する) で実現しました。[WPF サンプル](samples/PurchaseApp)には、メニュー、下書きの続き、自分の申請の一覧、承認待ち一覧、申請の詳細、差し戻しと再申請、SQLite の DB を追加しています。
 
 ## 設計上の決定事項
 
@@ -201,7 +241,7 @@ Windows と .NET 10 SDK を使います。リポジトリのルートで実行�
 dotnet run --project samples/PurchaseApp
 ```
 
-申請者のメニューから「自分の申請」と「新規申請」を開けます。メニュー右上のボタンで承認者に切り替えると、「承認待ち一覧」から申請を開いて承認できます。承認には見積書の登録が必要で、テストでは DB に直接登録します。差し戻しの操作は DB に保存しません（フェーズ6で対応します）。申請は実行ファイルと同じフォルダーの `purchase.db`（SQLite）に保存します。`--db <ファイル>` で保存先を変えられます。
+申請者のメニューから「自分の申請」と「新規申請」（下書きがあるときは「下書きの続き」）を開けます。メニュー右上のボタンで承認者に切り替えると、「承認待ち一覧」から申請を開き、承認するか、理由を入れて差し戻せます。承認者の画面には DB に登録された見積金額を表示します。テストでは見積金額を DB に直接登録します。差し戻された申請は、申請者が「自分の申請」から開いて修正し、同じ申請番号で再申請できます。申請は実行ファイルと同じフォルダーの `purchase.db`（SQLite）に保存します。`--db <ファイル>` で保存先を変えられます。
 
 ## 仕様と画面を検証する
 
