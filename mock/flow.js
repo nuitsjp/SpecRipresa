@@ -110,6 +110,10 @@ function partStatus(part) {
   if (!run) return "";
   const events = run.procedures.filter(e => e.part === part.id);
   if (events.some(e => e.status === "ng")) return "ng";
+  if (part.kind === "db" && events[0]?.checks) {
+    const verdict = events[0].checks[0].verdict;
+    return verdict === "hold" || !verdict ? "pending" : verdict;
+  }
   if (part.first) {
     const results = run.results.slice(part.first - 1, part.last);
     if (busy() && part.first <= index + 1 && index + 1 <= part.last) return "active";
@@ -156,10 +160,15 @@ function databaseRows(after, detail) {
     const status = partStatus(p) || (update.enabled ? "idle" : "skip");
     const title = detail ? "見積金額を登録" :
       `<button data-part="${p.id}" ${busy() ? "disabled" : ""}>見積金額を登録${icon("right", 13)}</button>`;
-    return `<tbody class="db-row"><tr>
+    const event = run?.procedures.find(e => e.part === p.id);
+    const asking = !detail && event && run.pendingDb === event;
+    const verdict = event?.checks?.[0].verdict;
+    const answer = asking ? checkChoices(0) : verdict ? `<span class="verdict ${verdictColor[verdict]}">${verdictName[verdict]}</span>` : partBadge(status);
+    return `<tbody class="db-row${asking ? " db-waiting" : ""}"><tr>
       <th scope="row">DB</th><td>${title}</td>
-      <td>${update.enabled ? p.source + " の申請に " + yen(update.amount) : "登録しない"}</td>
-      <td>${partBadge(status)}</td>
+      <td ${asking ? 'id="check-label-0"' : ""}>${update.enabled ? p.source + " の申請に " + yen(update.amount) : "登録しない"}</td>
+      <td>${event?.after ? escapeText(event.number) + "　" + yen(event.after) : ""}${answer}
+        ${event?.comment ? "<p>" + escapeText(event.comment) + "</p>" : ""}</td>
     </tr></tbody>`;
   }).join("");
 }

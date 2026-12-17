@@ -121,7 +121,6 @@ kbd { background:white; border:1px solid #dce2eb; border-radius:4px; font:12px/1
 .panel-heading h2 svg { color:var(--sub); width:18px; height:18px; }
 #stepCount { color:var(--sub); font:500 13px/1 "Segoe UI",sans-serif; font-variant-numeric:tabular-nums; letter-spacing:.015em; margin-right:auto; white-space:nowrap; }
 #editGroups { gap:5px; }
-#editGroups:not([hidden])+#toggleAll { border-left:1px solid var(--line); padding-left:12px; }
 #steps { flex:1; overflow:auto; scrollbar-width:thin; min-height:0; scrollbar-color:#c4cde0 transparent; }
 .procedure { width:100%; min-width:535px; border-collapse:separate; border-spacing:0; table-layout:fixed; text-align:left; font-size:13px; line-height:1.68; color:var(--body); }
 .procedure .number-col { width:54px; }
@@ -235,7 +234,8 @@ kbd { background:white; border:1px solid #dce2eb; border-radius:4px; font:12px/1
 #gate { display:grid; grid-template-columns:1fr auto; align-items:center; padding:14px 18px 18px; gap:11px; }
 #gate h3 { grid-column:1 / -1; color:#855304; font-size:14px; gap:8px; }
 #gate h3 span { font-size:12px; font-weight:500; }
-.choices { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; }
+.db-waiting td,.db-waiting th { box-shadow:inset 0 2px #4262de; }
+.choices { margin-top:6px; display:grid; grid-template-columns:repeat(3,1fr); gap:4px; }
 .choices label { cursor:pointer; display:flex; justify-content:center; gap:4px; background:white; border:1px solid #ced8ea; color:var(--body); border-radius:6px; align-items:center; height:34px; font-size:12.5px; font-weight:550; white-space:nowrap; }
 .choices label:hover { border-color:var(--accent); }
 .choices input { margin:0; accent-color:var(--accent); }
@@ -482,7 +482,6 @@ dialog.group-editor { width:min(850px,94vw); }
   #editGroups svg { display:none; }
   .steps .panel-heading { flex-wrap:wrap; padding-block:8px; gap:6px; }
   .steps .panel-heading .quiet { font-size:11.5px; }
-  #editGroups:not([hidden])+#toggleAll { padding-left:6px; }
   .panel-heading h2 { font-size:13px; }
   #context { flex-wrap:wrap; gap:4px; }
   .switch button { font-size:11.5px; padding-inline:6px; }

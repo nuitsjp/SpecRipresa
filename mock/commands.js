@@ -29,7 +29,7 @@ function help() {
     <p>「グループ編集」で名前と開始・終了の番号を指定します。グループは1段階で、解除しても手順は残ります。変更はこのブラウザーに保存され、過去の実行履歴には影響しません。</p>
     <h3>${icon("people")}テストを実行する</h3>
     <p>自動モードでは人の判定を待たず、画面の値と実行条件から合否を確定します。</p>
-    <p>伴走モードでは自動確認に加え、目視確認のある手順で止まります。各項目を判定し、必要に応じてコメントを残して「記録して次へ」を押します。保留が残ると結果は「要確認」です。</p>
+    <p>伴走モードでは自動確認に加え、各行で止まります。期待値と実際の結果を照合して結果欄で判定し、必要に応じてコメントを残して「記録して次へ」を押します。保留が残ると結果は「要確認」です。</p>
     <p>どちらのモードも、WPF サンプルで事前に取得した動画と画面の値を使います。下の再生ボタンだけでは判定や履歴は残りません。</p>
     <h3>${icon("history")}結果を見直す</h3>
     <p>実行履歴から記録を選び、手順ごとに動画と判定を見直せます。「結果を保存」で記録を JSON 形式で保存できます。</p>
@@ -238,7 +238,6 @@ const commands = {
   clear: () => { $("#search").value = ""; renderTree(); $("#search").focus(); },
   spec: () => loadScenario(scenario),
   history: historyPage,
-  all: () => { expanded = !expanded; renderSteps(true); },
   groups: () => { movie.pause(); editGroups(stepGroupsFor(scenario)); },
   config: () => { draft = structuredClone(layout); config(); },
   defaults: () => { draft = initialLayout(); config(); },
@@ -315,7 +314,6 @@ $("#search").oninput = renderTree;
 $("#actions").onchange = event => {
   if (event.target.id === "mode") {
     mode = event.target.value;
-    expanded = false;
     renderHeading();
     renderSteps(true);
     renderContext();
