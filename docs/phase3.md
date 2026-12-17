@@ -6,7 +6,7 @@ Friendly による .NET 10 の WPF アプリの操作と値の取得、Windows G
 
 ただし、Friendly を .NET 9 以降で使うには**独自のシリアライザーが必須**です。また、画面がロックされた状態での録画は確認していません（下記「確認できていないこと」）。
 
-検証用のプログラムは [spikes/Phase3](../spikes/Phase3) に、CI の定義は [.github/workflows/phase3.yml](../.github/workflows/phase3.yml) にあります。
+検証用のプログラム（[spikes/Phase3](https://github.com/nuitsjp/SpecRipresa/tree/b13ec90/spikes/Phase3)）と CI の定義（[phase3.yml](https://github.com/nuitsjp/SpecRipresa/blob/b13ec90/.github/workflows/phase3.yml)）は、フェーズ4で `src` の各プロジェクトに移したため削除しました。リンク先はコミット b13ec90 の時点のものです。
 
 ## 検証の内容
 
@@ -18,7 +18,7 @@ PurchaseApp を起動し、F-01 相当の4手順（品名・金額・購入理�
 | fail | 承認後に「差し戻す」が表示されるという誤った期待値を置く | 手順6で不合格。F-04 の区間の動画（0.40秒）と手順5・6の画像だけを残す | 同じ（0.35秒） |
 | crash | 承認の直前に PurchaseApp を強制終了する | 手順6で通信エラーとして不合格。F-04 の区間の動画（0.15秒）と、手順5の前後と手順6の操作前の画像を残す | 同じ（0.20秒） |
 
-実行方法は次のとおりです（Windows、.NET 10 SDK、FFmpeg が必要）。
+当時の実行方法は次のとおりです（Windows、.NET 10 SDK、FFmpeg が必要）。
 
 ```powershell
 dotnet build samples/PurchaseApp -c Release
@@ -31,7 +31,7 @@ spikes/Phase3/bin/Release/net10.0-windows10.0.22621.0/Phase3.exe samples/Purchas
 ## 確認できたこと
 
 1. **Friendly で .NET 10 のアプリを操作できる**: `Codeer.Friendly.Windows` 2.18.0 と `RM.Friendly.WPFStandardControls` 1.65.0 で、`x:Name` の付いたコントロールに入力・クリックし、`Text` などの値を読み取れました。テスト側のプロジェクトは `UseWPF` を有効にし、警告 NU1701 を抑止します（パッケージは .NET Framework 向けのみのため）。
-2. **独自シリアライザーが必須**: 既定の Friendly は BinaryFormatter でプロセス間通信を行うため、.NET 9 以降では接続時に `PlatformNotSupportedException` になります。Friendly の [CustomSerializer.md](https://github.com/Codeer-Software/Friendly/blob/master/CustomSerializer.md) に従い、MessagePack 3.1.12 の `ICustomSerializer` 実装（[FriendlySerializer.cs](../spikes/Phase3/FriendlySerializer.cs)）を `WindowsAppFriend.SetCustomSerializer` に渡すと動作しました。このシリアライザーと MessagePack は**テスト対象のプロセスにも読み込まれます**。
+2. **独自シリアライザーが必須**: 既定の Friendly は BinaryFormatter でプロセス間通信を行うため、.NET 9 以降では接続時に `PlatformNotSupportedException` になります。Friendly の [CustomSerializer.md](https://github.com/Codeer-Software/Friendly/blob/master/CustomSerializer.md) に従い、MessagePack 3.1.12 の `ICustomSerializer` 実装（[FriendlySerializer.cs](https://github.com/nuitsjp/SpecRipresa/blob/b13ec90/spikes/Phase3/FriendlySerializer.cs)）を `WindowsAppFriend.SetCustomSerializer` に渡すと動作しました。このシリアライザーと MessagePack は**テスト対象のプロセスにも読み込まれます**。
 3. **WGC で対象ウィンドウだけを録画できる**: `IGraphicsCaptureItemInterop.CreateForWindow` でウィンドウを指定し、受け取ったフレームを一定のフレームレート（20fps）で FFmpeg に渡しました。黄色い枠は `IsBorderRequired = false` で消せます。このプロパティを使うため、ターゲットフレームワークを `net10.0-windows10.0.22621.0` にしました。
 4. **手順と動画の位置を対応付けられる**: 書き込んだフレーム数から動画内の秒数を求め、手順の開始・終了と呼び出しの開始・終了に記録しました。fail の F-04 の動画は、F-01 終了時の画面→承認者への切り替え→承認済みの順に並び、記録した区間と一致しました。
 5. **判定待ちを動画から除ける**: 一時停止中はフレームを書かないため、2秒の待機を含む実行時間 3.5 秒に対して動画は 1.4 秒でした。待機の前後で区間の秒数に空きはありません。
@@ -41,9 +41,9 @@ spikes/Phase3/bin/Release/net10.0-windows10.0.22621.0/Phase3.exe samples/Purchas
 
 ## 確認できていないこと
 
-- **画面がロックされた状態**: 手元の PC はロックせず、CI のランナーは常にサインインした画面で動きます。無人の実機でロックされた場合に WGC がフレームを受け取れるかは確認していません。
-- **他のウィンドウに隠れた状態**: 手元の実行中に他のウィンドウが重なった可能性はありますが、意図して隠した状態は試していません。
-- **ウィンドウの大きさが変わる場合**: 録画開始時の大きさに切り詰める処理を入れましたが、実際に大きさが変わる画面では試していません。
+- **画面がロックされた状態**（#3）: 手元の PC はロックせず、CI のランナーは常にサインインした画面で動きます。無人の実機でロックされた場合に WGC がフレームを受け取れるかは確認していません。
+- **他のウィンドウに隠れた状態**（#4）: 手元の実行中に他のウィンドウが重なった可能性はありますが、意図して隠した状態は試していません。
+- **ウィンドウの大きさが変わる場合**（#5）: 録画開始時の大きさに切り詰める処理を入れましたが、実際に大きさが変わる画面では試していません。
 
 ## フェーズ4以降への影響
 
