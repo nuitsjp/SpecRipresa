@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <Description>SpecRipresa のシナリオを自動モードと伴走モードで実行し、事後処理と証跡を扱う。</Description>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>SpecRipresa</RootNamespace>
   </PropertyGroup>

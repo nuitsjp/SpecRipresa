@@ -1,7 +1,8 @@
 # 備品購入のシナリオを Windows ランナーで無人実行し、合否と残る証跡を確かめる。
-#   正常例: F-01・F-04・F-08・B-01 が合格し、証跡を残さない。
+#   正常例: 全10件が合格し、証跡を残さない。
 #   不具合の例: F-01 は DB 照合で不合格になり、画像と動画を残す。
 #               B-01 は F-04 の承認で不合格になり、F-04 の画像と動画だけを残す。
+# あわせて SpecRipresa を NuGet パッケージにし、別の WPF アプリ（CounterApp）のテストをパッケージから実行する。
 name: scenarios
 on:
   workflow_dispatch:
@@ -36,7 +37,7 @@ jobs:
             $run = Get-ChildItem "out/$folder/runs" -Directory | Where-Object Name -like "*-$id" | Select-Object -Last 1
             [pscustomobject]@{ Folder = $run.FullName; Record = Get-Content "$($run.FullName)/record.json" -Raw | ConvertFrom-Json }
           }
-          foreach ($id in 'F-01', 'F-04', 'F-08', 'B-01') {
+          foreach ($id in 'B-01', 'B-02', 'F-01', 'F-02', 'F-03', 'F-04', 'F-05', 'F-06', 'F-07', 'F-08') {
             $run = Invoke-Scenario pass $id 0 $null
             if ((Get-ChildItem $run.Folder).Name -ne 'record.json') { throw "合格した $id の実行に証跡が残っています。" }
           }
@@ -53,8 +54,27 @@ jobs:
           if (Compare-Object $files $expectedFiles) { throw "B-01 の証跡が想定と異なります: $($files -join ', ')" }
           # 不具合の例の終了コード 1 が手順の結果にならないようにする。
           exit 0
+      - name: パッケージを作り、別の WPF アプリのテストに使う
+        shell: pwsh
+        run: |
+          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + $env:Path
+          foreach ($project in 'Core', 'Runner', 'Wpf.Friendly', 'Capture', 'Studio') {
+            dotnet pack "src/SpecRipresa.$project" -c Release --nologo
+            if ($LASTEXITCODE -ne 0) { throw "SpecRipresa.$project のパッケージを作れませんでした。" }
+          }
+          dotnet build samples/CounterTests -c Release --nologo
+          if ($LASTEXITCODE -ne 0) { throw 'CounterTests をビルドできませんでした。' }
+          $exe = (Resolve-Path samples/CounterTests/bin/Release/net10.0-windows10.0.22621.0/CounterTests.exe).Path
+          New-Item -ItemType Directory -Force out/counter | Out-Null
+          Push-Location out/counter
+          & $exe run C-01
+          $code = $LASTEXITCODE
+          Pop-Location
+          if ($code -ne 0) { throw "C-01 の終了コードが $code でした。" }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: scenarios
-          path: out/
+          path: |
+            out/
+            artifacts/packages/

@@ -4,3 +4,4 @@
 .generated/
 .playwright-cli/
 runs/
+artifacts/

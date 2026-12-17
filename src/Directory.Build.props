@@ -1,0 +1,12 @@
+<Project>
+  <!-- SpecRipresa の5プロジェクトを NuGet パッケージにする設定。dotnet pack で artifacts/packages に出力する。 -->
+  <Import Project="..\Directory.Build.props" />
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <Authors>SpecRipresa contributors</Authors>
+    <RepositoryUrl>https://github.com/nuitsjp/SpecRipresa</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/nuitsjp/SpecRipresa</PackageProjectUrl>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)..\artifacts\packages</PackageOutputPath>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+</Project>
