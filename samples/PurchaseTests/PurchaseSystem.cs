@@ -41,6 +41,8 @@ public sealed class MenuPage(PurchaseSystem system)
 {
     public bool CanOpenMine => PurchaseSystem.Visible(system.Page.Mine);
     public bool CanOpenInbox => PurchaseSystem.Visible(system.Page.Inbox);
+    public bool CanOpenDraft => PurchaseSystem.Visible(system.Page.Draft);
+    public void OpenDraft() => new WPFButtonBase(system.Page.Draft).EmulateClick();
     public void OpenMine() => new WPFButtonBase(system.Page.Mine).EmulateClick();
     public void OpenInbox() => new WPFButtonBase(system.Page.Inbox).EmulateClick();
 }
@@ -82,6 +84,12 @@ public sealed class RequestPage(PurchaseSystem system)
     public WPFTextBox Item => new(View.Item);
     public WPFTextBox Amount => new(View.Amount);
     public WPFTextBox Purpose => new(View.Purpose);
+    public WPFTextBox Comment => new(View.Comment);
+
+    /// <summary>入力の誤りを示す文。誤りがなければ空。</summary>
+    public string Error => (string)View.Error.Text;
+    public bool AmountEditable => !(bool)View.Amount.IsReadOnly;
+    public bool CommentEditable => !(bool)View.Comment.IsReadOnly;
     public string Status => (string)View.Status.Text;
     public string Message => (string)View.Message.Text;
     public bool CanSubmit => PurchaseSystem.Visible(View.Submit);
@@ -96,6 +104,7 @@ public sealed class RequestPage(PurchaseSystem system)
 
     public void Submit() => new WPFButtonBase(View.Submit).EmulateClick();
     public void Approve() => new WPFButtonBase(View.Approve).EmulateClick();
+    public void SendBack() => new WPFButtonBase(View.SendBack).EmulateClick();
     public void ReturnToMenu() => new WPFButtonBase(View.MenuButton).EmulateClick();
 }
 

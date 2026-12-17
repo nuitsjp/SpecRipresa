@@ -16,4 +16,6 @@
     <!-- テスト対象のアプリを同じ出力フォルダーに置く。 -->
     <ProjectReference Include="..\PurchaseApp\PurchaseApp.csproj" />
   </ItemGroup>
+  <!-- NuGet パッケージでは自動で読み込まれる。ここではプロジェクト参照のため明示する。 -->
+  <Import Project="..\..\src\SpecRipresa.Studio\build\SpecRipresa.Studio.targets" />
 </Project>
