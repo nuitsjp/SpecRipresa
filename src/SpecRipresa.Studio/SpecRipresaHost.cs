@@ -7,6 +7,7 @@ namespace SpecRipresa;
 /// テストプロジェクトの Main から呼ぶ。実行ファイルと同じアセンブリのシナリオを読み込む。
 ///   引数なし            : Studio を起動してブラウザーを開く（--port で待ち受けるポート、--no-browser で起動のみ）
 ///   run &lt;ID&gt; [--mode auto] : 無人実行する。終了コードは 0（合格）、1（不合格）、2（中断・実行エラー）
+/// どちらも specripresa.settings.json の実行設定を使う。
 /// 実行記録はカレントフォルダーの runs に保存する。
 /// </summary>
 public static class SpecRipresaHost
@@ -19,6 +20,7 @@ public static class SpecRipresaHost
             .Select(t => ((IScenario<TSystem>)Activator.CreateInstance(t)!).Describe())
             .OrderBy(p => p.Id, StringComparer.Ordinal)
             .ToList();
+        var settings = new RunSettings(assembly);
         string runs = Path.GetFullPath("runs");
         string title = assembly.GetCustomAttribute<AssemblyProductAttribute>()?.Product ?? assembly.GetName().Name!;
 
@@ -30,12 +32,13 @@ public static class SpecRipresaHost
                 Console.Error.WriteLine("コマンドラインでは自動モード（--mode auto）だけを実行できます。伴走モードは Studio で実行してください。");
                 return 2;
             }
-            var plan = plans.FirstOrDefault(p => p.Id == id);
-            if (plan == null)
+            var found = plans.FirstOrDefault(p => p.Id == id);
+            if (found == null)
             {
                 Console.Error.WriteLine($"シナリオ {id} が見つかりません。");
                 return 2;
             }
+            var plan = found.With(settings.Calls.GetValueOrDefault(id));
             var record = Runner.Create(plan, mode, runs);
             Runner.Run(record, plan, factory, Path.Combine(runs, record.Id!), null, CancellationToken.None);
             Report(record);
@@ -43,7 +46,7 @@ public static class SpecRipresaHost
         }
 
         int port = int.Parse(Option(args, "--port") ?? "5280");
-        var studio = new Studio<TSystem>(title, plans, factory, runs);
+        var studio = new Studio<TSystem>(title, plans, settings, factory, runs);
         string url = $"http://127.0.0.1:{port}/";
         if (!args.Contains("--no-browser"))
             studio.Started += () => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });

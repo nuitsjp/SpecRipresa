@@ -91,7 +91,7 @@ function rows(record) {
   const business = record.calls.length > 1;
   record.calls.forEach((call, c) => {
     call.setups.forEach((p, i) => list.push({ key: `c${c}-setup-${i}`, kind: "準備", item: p, minor: true, call: c }));
-    if (business) list.push({ header: call, call: c });
+    if (business) list.push({ key: `c${c}-call`, header: true, item: call, call: c });
     call.before.forEach((p, i) => list.push({ key: `c${c}-before-${i}`, kind: p.kind === "given" ? "前提" : "事前", item: p, minor: p.kind !== "given", call: c }));
     let group = null;
     for (const step of call.steps) {
@@ -118,11 +118,11 @@ function itemOf(record, key) {
 
 function followKey(record) {
   if (record.waiting) return record.waiting;
-  return rows(record).filter(r => r.key && r.item.status).at(-1)?.key;
+  return rows(record).filter(r => r.key && !r.header && r.item.status).at(-1)?.key;
 }
 
 function firstFailure(record) {
-  return rows(record).find(r => r.key && r.item.status === "ng")?.key ?? null;
+  return rows(record).find(r => r.key && !r.header && r.item.status === "ng")?.key ?? null;
 }
 
 function result(record, row) {
@@ -149,13 +149,15 @@ function renderRecord(record) {
       ? `<span class="status 実行中">${record.waiting ? "判定待ち" : "実行中"}</span><span>${modeName(record.mode)}</span><button class="danger" id="stop">停止</button>`
       : `${record.status ? `<span class="status ${esc(record.status)}">${esc(record.status)}</span>` : ""}
          <select id="mode"><option value="auto">自動モード</option><option value="guided">伴走モード</option></select>
+         ${record.given ? `<button class="secondary" id="settings">実行設定</button>` : ""}
          <button class="primary" id="run" ${running(state.live) ? "disabled" : ""}>▶ 実行</button>`;
   const table = rows(record).map(row => {
     if (row.group) return `<tr class="group"><td></td><td colspan="3">${esc(row.group)}</td></tr>`;
     if (row.header) {
-      const call = row.header;
+      const call = row.item;
       const mark = call.status ? `<span class="mark ${call.status}">${call.status === "ok" ? "✓ 合格" : "✗ 不合格"}</span>` : "";
-      return `<tr class="call"><td></td><td><span class="tag">${esc(call.scenario)}</span><b>${esc(call.title)}</b>（${esc(call.path.at(-1))}）</td>
+      const cls = state.selected === row.key ? "call selected" : "call";
+      return `<tr data-key="${row.key}" class="${cls}"><td></td><td><span class="tag">${esc(call.scenario)}</span><b>${esc(call.title)}</b>（${esc(call.path.at(-1))}）</td>
         <td>${esc(call.inputText)}</td><td>${mark}</td></tr>`;
     }
     const cls = [row.minor && "minor", row.db && "db", state.selected === row.key && "selected", record.waiting === row.key && "waiting"].filter(Boolean).join(" ");
@@ -177,7 +179,7 @@ function renderRecord(record) {
           <thead><tr><th>番号</th><th>操作</th><th>期待値</th><th>結果</th></tr></thead><tbody>${table}</tbody></table></div>
         ${record.waiting ? `<div class="commentBox"><input id="comment" placeholder="コメント（任意）" value="${esc(state.comment)}"></div>` : ""}
       </section>
-      <section class="card preview"><h2>${state.selected === "database" ? "DB照合" : "実行画面"}</h2><div class="scroll body">${preview(record)}</div></section>
+      <section class="card preview"><h2>${state.selected === "database" ? "DB照合" : state.selected?.endsWith("-call") ? "処理記録" : "実行画面"}</h2><div class="scroll body">${preview(record)}</div></section>
     </div>`;
   bind(record);
 }
@@ -197,14 +199,16 @@ function bind(record) {
     api("runs/current/judgment", { target: record.waiting, passed: b.dataset.judge === "true", comment });
   });
   document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { state.view = b.dataset.view; render(true); });
-  const run = async (scenario, mode) => {
-    await api("runs", { scenario, mode });
+  const run = async (scenario, mode, settings) => {
+    await api("runs", { scenario, mode, settings });
     Object.assign(state, { tab: "spec", scenario, opened: null, selected: null, view: "after", comment: "" });
     location.hash = scenario;
     poll();
   };
   $("#run")?.addEventListener("click", () => run(state.scenario, state.mode));
-  $("#rerun")?.addEventListener("click", () => run(record.scenario, record.mode));
+  // 再実行では記録時のモードと実行設定を使う。
+  $("#rerun")?.addEventListener("click", () => run(record.scenario, record.mode, record.calls.map(c => c.settings)));
+  $("#settings")?.addEventListener("click", () => openSettings(record));
   $("#stop")?.addEventListener("click", () => api("runs/current/stop", {}));
   $("#back")?.addEventListener("click", () => { state.opened = null; render(true); });
   // 動画は呼び出しの区間を切り出したもの。手順の秒数は録画全体の秒数なので、呼び出しの開始を引く。
@@ -222,6 +226,7 @@ function preview(record) {
   if (!row) return "";
   const item = row.item, call = record.calls[row.call];
   if (state.selected === "database") return database(item);
+  if (row.header) return callLog(item);
   const parts = [];
   const files = { before: item.before, after: item.after };
   const views = [["before", "操作前"], ["after", "操作後"]].filter(([k]) => files[k]);
@@ -244,6 +249,51 @@ function preview(record) {
   if (item.judgment) parts.push(`<p>判定: <b>${item.judgment.passed ? "合格" : "不合格"}</b>${item.judgment.comment ? "　" + esc(item.judgment.comment) : ""}</p>`);
   if (!parts.length) parts.push(`<p class="empty">まだ実行していません。</p>`);
   return parts.join("");
+}
+
+// 呼び出しの処理記録。実行設定と、前の呼び出しから受け取った入力、次の呼び出しに渡した出力を示す。
+function callLog(call) {
+  const flag = (on, label) => `<tr><td>${label}</td><td>${on ? "実行する" : "省略"}</td></tr>`;
+  const value = v => v == null ? "なし" : `<code>${esc(JSON.stringify(v))}</code>`;
+  return `<table class="values"><thead><tr><th>実行設定</th><th></th></tr></thead><tbody>
+      ${flag(call.settings.initialize, "DB 初期化")}${flag(call.settings.account, "アカウント切り替え")}${flag(call.settings.cleanup, "データ削除")}</tbody></table>
+    <table class="values"><thead><tr><th>引き継ぎ</th><th></th></tr></thead><tbody>
+      <tr><td>説明</td><td>${esc(call.inputText ?? "なし")}</td></tr>
+      <tr><td>入力</td><td>${call.status ? value(call.input) : "まだ実行していません。"}</td></tr>
+      <tr><td>出力</td><td>${call.status ? value(call.output) : "まだ実行していません。"}</td></tr></tbody></table>`;
+}
+
+// 業務の実行設定。呼び出しごとに DB 初期化・アカウント切り替え・データ削除を選び、specripresa.settings.json に保存する。
+function openSettings(record) {
+  const defaults = state.project.defaults[record.scenario];
+  const has = (call, kind) => call.before.some(p => p.kind === kind) || call.after.some(p => p.kind === kind);
+  const box = (c, name, label, enabled) => `<label><input type="checkbox" data-call="${c}" name="${name}" ${enabled ? "" : "disabled"}>${label}</label>`;
+  const dialog = document.createElement("dialog");
+  dialog.className = "settings";
+  dialog.innerHTML = `<form method="dialog"><h2>実行設定　${esc(record.scenario)}　${esc(record.title)}</h2>
+    <p class="goal">呼び出しごとに、事前処理と事後処理を行うかを選びます。設定はテストプロジェクトの specripresa.settings.json に保存し、Studio とコマンドラインの実行に使います。</p>
+    <table class="values"><thead><tr><th>呼び出し</th><th>事前処理</th><th>事後処理</th></tr></thead><tbody>${record.calls.map((call, c) => `
+      <tr><td><span class="tag">${esc(call.scenario)}</span> ${esc(call.title)}</td>
+        <td>${box(c, "initialize", "DB 初期化", has(call, "initialize"))}${box(c, "account", "アカウント切り替え", has(call, "account"))}</td>
+        <td>${box(c, "cleanup", "データ削除", has(call, "cleanup"))}</td></tr>`).join("")}</tbody></table>
+    <div class="dialog-actions"><button type="button" class="secondary" id="reset">初期設定に戻す</button><span></span>
+      <button type="button" class="secondary" id="cancel">キャンセル</button><button type="submit" class="primary">設定を保存</button></div></form>`;
+  document.body.append(dialog);
+  const fill = calls => dialog.querySelectorAll("input[data-call]").forEach(i => i.checked = calls[i.dataset.call][i.name]);
+  fill(record.calls.map(c => c.settings));
+  dialog.querySelector("#reset").onclick = () => fill(defaults);
+  dialog.querySelector("#cancel").onclick = () => dialog.close();
+  dialog.onclose = () => dialog.remove();
+  dialog.querySelector("form").onsubmit = async e => {
+    e.preventDefault();
+    const calls = record.calls.map((_, c) => Object.fromEntries(["initialize", "account", "cleanup"].map(name =>
+      [name, dialog.querySelector(`input[data-call="${c}"][name="${name}"]`).checked])));
+    await api("settings", { scenario: record.scenario, calls });
+    state.project = await api("project");
+    dialog.close();
+    render(true);
+  };
+  dialog.showModal();
 }
 
 function database(item) {
