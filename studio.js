@@ -25,6 +25,7 @@ if (runs.some(record => !record.mediaOwners)) {
   runs.forEach(retainErrorMedia);
   localStorage.setItem(historyKey, JSON.stringify(runs));
 }
+if (!runs.some(record => record.sampleRecord)) runs.push(sampleRun);
 let scenario = scenarios.find(s => s.id === location.hash.slice(1)) ?? scenarios[0];
 let index = 0;
 let mode = "guided";
@@ -56,7 +57,7 @@ function renderTree() {
     const items = node.scenarios.map(s => {
       count++;
       const active = s.id === scenario.id;
-      const last = runs.find(r => r.scenario === s.id);
+      const last = runs.find(r => !r.sampleRecord && r.scenario === s.id);
       const status = last && summary(last).status;
       return `<button class="leaf" data-scenario="${s.id}" ${active ? 'aria-current="true"' : ""} title="${s.id}　${s.title}">
         ${icon("doc", 16)}<span>${s.title}</span>
