@@ -18,7 +18,9 @@ namespace SpecRipresa.Capture;
 /// 録画中に異常終了しても途中まで再生できるよう、Matroska（mkv）に書く。
 /// 指定したメインウィンドウに加え、同じプロセスの表示中のウィンドウ（ダイアログ、子ウィンドウ、ドロップダウンなど）も録画し、
 /// 画面上の位置と重なり順のとおりにメインウィンドウの画面へ重ねる。範囲はメインウィンドウで、はみ出した部分は切れる。
-/// ほかのアプリのウィンドウは映らない。
+/// ほかのアプリのウィンドウは映らない。ただし、ウィンドウ単位で録画できないウィンドウ（Windows Server 2025 での、
+/// タスクバーに出ない所有ウィンドウなど）は、メインウィンドウがあるモニター全体の録画からその範囲を切り出して重ねる。
+/// この範囲には、重なったほかのアプリのウィンドウやロック画面が映ることがある。
 /// ウィンドウの大きさが変わったら受け取るフレームの大きさを合わせ、動画は録画開始時の大きさの枠に縮小して収める。
 /// 画像はその時点のメインウィンドウの大きさで保存する。
 /// </summary>
@@ -33,6 +35,10 @@ public sealed class WindowRecorder : IEvidenceRecorder
     // メインウィンドウ以外のウィンドウ。order は前面から順に並ぶ。
     private readonly Dictionary<IntPtr, WindowCapture> others = [];
     private List<IntPtr> order = [];
+    // ウィンドウ単位で録画できず、モニターの録画から切り出すウィンドウ。
+    private readonly HashSet<IntPtr> cropped = [];
+    private WindowCapture? monitor;
+    private (int Left, int Top) monitorOrigin;
     private readonly object discovery = new();
     private readonly Process encoder;
     private readonly Thread writer;
@@ -56,7 +62,7 @@ public sealed class WindowRecorder : IEvidenceRecorder
         GetWindowThreadProcessId(window, out processId);
         path = System.IO.Path.Combine(directory, "recording.mkv");
         device = CreateDevice();
-        main = new WindowCapture(window, device, Compose);
+        main = new WindowCapture(CreateItem(window), window, device, Compose);
         // yuv420p は偶数の幅と高さが必要。
         width = main.Size.Width & ~1;
         height = main.Size.Height & ~1;
@@ -90,12 +96,14 @@ public sealed class WindowRecorder : IEvidenceRecorder
         const int limitMilliseconds = 1000;
         var watch = Stopwatch.StartNew();
         while (Interlocked.Read(ref latestTicks) <= ticks && watch.ElapsedMilliseconds < limitMilliseconds) Thread.Sleep(10);
+        long discovered = Stopwatch.GetTimestamp();
         if (Discover())
         {
             watch.Restart();
             while (watch.ElapsedMilliseconds < limitMilliseconds)
             {
-                lock (gate) if (others.Values.All(c => c.Frame != null)) break;
+                lock (gate)
+                    if (others.Values.All(c => c.Frame != null) && (cropped.Count == 0 || monitor?.Arrived > discovered)) break;
                 Thread.Sleep(10);
             }
         }
@@ -131,47 +139,52 @@ public sealed class WindowRecorder : IEvidenceRecorder
             }, IntPtr.Zero);
             List<WindowCapture> closed;
             List<IntPtr> added;
+            bool uncropped;
             lock (gate)
             {
                 closed = [.. others.Where(o => !found.Contains(o.Key)).Select(o => o.Value)];
                 foreach (var c in closed) others.Remove(c.Handle);
-                added = [.. found.Where(h => !others.ContainsKey(h))];
+                uncropped = cropped.RemoveWhere(h => !found.Contains(h)) > 0;
+                added = [.. found.Where(h => !others.ContainsKey(h) && !cropped.Contains(h))];
             }
             foreach (var c in closed) c.Dispose();
-            var captures = added.Select(Open).OfType<WindowCapture>().ToList();
+            var captures = new List<WindowCapture>();
+            var crops = new List<IntPtr>();
+            foreach (var handle in added)
+            {
+                // 見つけてから録画を始めるまでに閉じたウィンドウは飛ばす。
+                try { captures.Add(new WindowCapture(CreateItem(handle), handle, device, Compose)); }
+                catch (ArgumentException) when (!IsWindowVisible(handle)) { }
+                catch (ArgumentException) { crops.Add(handle); }
+            }
+            WindowCapture? started = null, ended = null;
             bool reordered;
             lock (gate)
             {
                 foreach (var c in captures) others[c.Handle] = c;
+                cropped.UnionWith(crops);
+                if (cropped.Count > 0 && monitor == null) monitor = started = OpenMonitor();
+                if (cropped.Count == 0 && monitor != null) (ended, monitor) = (monitor, null);
                 reordered = !order.SequenceEqual(found);
                 order = found;
             }
             foreach (var c in captures) c.Start();
-            if (closed.Count > 0 || reordered) Compose();
-            return captures.Count > 0;
+            started?.Start();
+            ended?.Dispose();
+            if (closed.Count > 0 || uncropped || reordered) Compose();
+            return captures.Count > 0 || crops.Count > 0;
         }
     }
 
-    // 見つけてから録画を始めるまでに閉じたウィンドウは録画できないため飛ばす。
-    // 表示された直後は録画を始められないことがあるため、0.5 秒まで試し直す。
-    private WindowCapture? Open(IntPtr handle)
+    // メインウィンドウがあるモニター全体の録画。
+    private WindowCapture OpenMonitor()
     {
-        var watch = Stopwatch.StartNew();
-        while (true)
-        {
-            try { return new WindowCapture(handle, device, Compose); }
-            catch (ArgumentException) when (!IsWindowVisible(handle)) { return null; }
-            catch (ArgumentException e) when (watch.ElapsedMilliseconds >= 500)
-            {
-                var name = new System.Text.StringBuilder(256);
-                GetClassName(handle, name, name.Capacity);
-                var title = new System.Text.StringBuilder(256);
-                GetWindowText(handle, title, title.Capacity);
-                throw new InvalidOperationException(
-                    $"ウィンドウ（クラス {name}、タイトル「{title}」、範囲 {Bounds(handle)}、スタイル 0x{GetWindowLong(handle, -16):X8}、拡張スタイル 0x{GetWindowLong(handle, -20):X8}）を録画できません。", e);
-            }
-            catch (ArgumentException) { Thread.Sleep(50); }
-        }
+        const uint nearest = 2;
+        var handle = MonitorFromWindow(window, nearest);
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        GetMonitorInfo(handle, ref info);
+        monitorOrigin = (info.Monitor.Left, info.Monitor.Top);
+        return new WindowCapture(CreateMonitorItem(handle), handle, device, Compose);
     }
 
     // DWM が表示していないウィンドウ（別の仮想デスクトップ、表示前のアプリなど）。
@@ -192,18 +205,31 @@ public sealed class WindowRecorder : IEvidenceRecorder
             var origin = Bounds(window);
             for (int i = order.Count - 1; i >= 0; i--)
             {
-                if (!others.TryGetValue(order[i], out var other) || other.Frame is not { } top) continue;
-                var bounds = Bounds(other.Handle);
-                int left = bounds.Left - origin.Left, upper = bounds.Top - origin.Top;
-                int x0 = Math.Max(0, left), x1 = Math.Min(w, left + top.Width);
-                if (x1 <= x0) continue;
-                for (int y = Math.Max(0, upper); y < Math.Min(h, upper + top.Height); y++)
-                    Buffer.BlockCopy(top.Pixels, ((y - upper) * top.Width + x0 - left) * 4, canvas, (y * w + x0) * 4, (x1 - x0) * 4);
+                var bounds = Bounds(order[i]);
+                int left = bounds.Left - origin.Left, top = bounds.Top - origin.Top;
+                if (others.TryGetValue(order[i], out var other) && other.Frame is { } f)
+                    Blit(f, 0, 0, f.Width, f.Height, canvas, w, h, left, top);
+                else if (cropped.Contains(order[i]) && monitor?.Frame is { } m)
+                    Blit(m, bounds.Left - monitorOrigin.Left, bounds.Top - monitorOrigin.Top, bounds.Width, bounds.Height, canvas, w, h, left, top);
             }
             latest = w >= width && h >= height && w - width <= 1 && h - height <= 1 ? Crop(canvas, w) : Fit(canvas, w, h);
             still = new(canvas, w, h);
             Interlocked.Exchange(ref latestTicks, Stopwatch.GetTimestamp());
         }
+    }
+
+    // source の (x, y) からの width×height を、canvas の (left, top) に写す。はみ出した部分は写さない。
+    private static void Blit(Picture source, int x, int y, int width, int height, byte[] canvas, int canvasWidth, int canvasHeight, int left, int top)
+    {
+        if (x < 0) { width += x; left -= x; x = 0; }
+        if (y < 0) { height += y; top -= y; y = 0; }
+        if (left < 0) { width += left; x -= left; left = 0; }
+        if (top < 0) { height += top; y -= top; top = 0; }
+        width = Math.Min(width, Math.Min(source.Width - x, canvasWidth - left));
+        height = Math.Min(height, Math.Min(source.Height - y, canvasHeight - top));
+        if (width <= 0) return;
+        for (int row = 0; row < height; row++)
+            Buffer.BlockCopy(source.Pixels, ((y + row) * source.Width + x) * 4, canvas, ((top + row) * canvasWidth + left) * 4, width * 4);
     }
 
     // 録画開始時と同じ大きさ。yuv420p のために奇数の幅と高さを1ピクセル切り詰める。
@@ -263,6 +289,7 @@ public sealed class WindowRecorder : IEvidenceRecorder
         lock (discovery)
         {
             main.Dispose();
+            monitor?.Dispose();
             foreach (var c in others.Values) c.Dispose();
         }
         encoder.StandardInput.Close();
@@ -310,7 +337,7 @@ public sealed class WindowRecorder : IEvidenceRecorder
     /// <summary>BGRA の画素。別のスレッドから読むため、参照ごと差し替える。</summary>
     private sealed record Picture(byte[] Pixels, int Width, int Height);
 
-    /// <summary>1つのウィンドウの録画。最新のフレームを、ウィンドウの見えている範囲の大きさで持つ。</summary>
+    /// <summary>1つのウィンドウ（またはモニター）の録画。最新のフレームを、ウィンドウの見えている範囲の大きさで持つ。</summary>
     private sealed class WindowCapture : IDisposable
     {
         private readonly IDirect3DDevice device;
@@ -319,12 +346,11 @@ public sealed class WindowRecorder : IEvidenceRecorder
         private readonly Action changed;
         private Windows.Graphics.SizeInt32 poolSize;
 
-        public WindowCapture(IntPtr handle, IDirect3DDevice device, Action changed)
+        public WindowCapture(GraphicsCaptureItem item, IntPtr handle, IDirect3DDevice device, Action changed)
         {
             Handle = handle;
             this.device = device;
             this.changed = changed;
-            var item = CreateItem(handle);
             Size = poolSize = item.Size;
             pool = Direct3D11CaptureFramePool.CreateFreeThreaded(device, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, poolSize);
             pool.FrameArrived += OnFrame;
@@ -336,6 +362,9 @@ public sealed class WindowRecorder : IEvidenceRecorder
         public IntPtr Handle { get; }
         public Windows.Graphics.SizeInt32 Size { get; }
         public Picture? Frame { get; private set; }
+
+        /// <summary>最新のフレームが届いた時刻（Stopwatch.GetTimestamp）。</summary>
+        public long Arrived { get; private set; }
 
         public void Start() => session.StartCapture();
 
@@ -352,6 +381,7 @@ public sealed class WindowRecorder : IEvidenceRecorder
             var region = new byte[w * h * 4];
             for (int y = 0; y < h; y++) Buffer.BlockCopy(source, y * bitmap.PixelWidth * 4, region, y * w * 4, w * 4);
             Frame = new(region, w, h);
+            Arrived = Stopwatch.GetTimestamp();
             changed();
             // 次のフレームからウィンドウの大きさで受け取る。
             if (content.Width != poolSize.Width || content.Height != poolSize.Height)
@@ -390,20 +420,29 @@ public sealed class WindowRecorder : IEvidenceRecorder
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern int GetWindowText(IntPtr window, System.Text.StringBuilder text, int capacity);
-
-    [DllImport("user32.dll")]
-    private static extern int GetWindowLong(IntPtr window, int index);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int capacity);
-
     [DllImport("dwmapi.dll")]
     private static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out Rect value, int size);
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
+
+    private static GraphicsCaptureItem CreateMonitorItem(IntPtr monitor)
+    {
+        var interop = GraphicsCaptureItem.As<IGraphicsCaptureItemInterop>();
+        var iid = new Guid("79C3F95B-31F7-4EC2-A464-632EF5D30760");   // IGraphicsCaptureItem
+        var pointer = interop.CreateForMonitor(monitor, ref iid);
+        try { return GraphicsCaptureItem.FromAbi(pointer); }
+        finally { Marshal.Release(pointer); }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo { public int Size; public Rect Monitor, Work; public uint Flags; }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
 
     [DllImport("user32.dll")]
     private static extern bool IsIconic(IntPtr window);
