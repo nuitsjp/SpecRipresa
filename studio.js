@@ -28,7 +28,7 @@ if (runs.some(record => !record.mediaOwners)) {
 runs.push(sampleRun);
 let scenario = scenarios.find(s => s.id === location.hash.slice(1)) ?? scenarios[0];
 let index = 0;
-let mode = "guided";
+let mode = "auto";
 let phase = "read"; // read / running / paused / waiting / review
 let run = null;
 let view = "after";
