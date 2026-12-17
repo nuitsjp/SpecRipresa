@@ -10,9 +10,9 @@ const dateText = timestamp => new Date(timestamp).toLocaleString("ja-JP", {
   year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
 });
 const stateKey = "SpecRipresa.classification";
-const groupKey = "SpecRipresa.stepGroups";
-const historyKey = "SpecRipresa.runs.v3";
-const settingsKey = "SpecRipresa.execution";
+const groupKey = "SpecRipresa.stepGroups.v2";
+const historyKey = "SpecRipresa.runs.v4";
+const settingsKey = "SpecRipresa.execution.v2";
 const savedSettings = JSON.parse(localStorage.getItem(settingsKey)) ?? {};
 const savedGroups = JSON.parse(localStorage.getItem(groupKey)) ?? {};
 const stepGroupsFor = scenario => savedGroups[scenario.id] ?? scenario.stepGroups ?? [];
@@ -312,6 +312,18 @@ function renderPlayer() {
   movie.hidden = !moving;
   const still = $("#still");
   still.hidden = moving;
+  const openItem = $("#openItem");
+  const nextIndex = view === "before" ? index : index + 1;
+  const next = stepOf(scenario, nextIndex);
+  openItem.hidden = moving || phase !== "read" || !next || !sample.views[next.from].page;
+  if (!openItem.hidden) {
+    openItem.classList.toggle("new-request", next.from === "home");
+    openItem.title = openItem.ariaLabel = next.from === "home" ? "新規申請を開く" : "REQ-001 の詳細を開く";
+    openItem.onclick = () => {
+      view = "after";
+      selectStep(nextIndex);
+    };
+  }
   if (!moving) {
     still.src = "media/" + (view === "before" ? step.from : step.to) + ".png";
     still.alt = step.title + (view === "before" ? "の操作前" : "の操作後");
@@ -484,7 +496,7 @@ function loadScenario(next, record = null) {
   if (record) mode = record.mode;
   scenario = next;
   index = record ? reviewIndex(record) : 0;
-  view = "after";
+  view = !record && sample.views[stepOf(next, 0).from].page ? "before" : "after";
   expanded = false;
   const path = "media/" + scenario.id + ".webm";
   $("#download").href = path;

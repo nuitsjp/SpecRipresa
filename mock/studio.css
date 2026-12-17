@@ -199,6 +199,9 @@ kbd { background:white; border:1px solid #dce2eb; border-radius:4px; font:12px/1
   box-shadow:0 9px 21px #273c6012,0 2px 5px #273c6012;
 }
 #frame img,#frame video { width:100%; height:100%; display:block; }
+#openItem { position:absolute; top:61.7%; left:4%; width:92%; height:11.4%; border-radius:4px; }
+#openItem.new-request { top:18.7%; left:79.4%; width:16.7%; height:9%; }
+#openItem:hover,#openItem:focus-visible { background:#00816b12; box-shadow:inset 0 0 0 2px #00816b; }
 #transport { flex:none; border-top:1px solid var(--line); padding:14px 19px 11px; }
 #timeline { height:18px; display:flex; align-items:center; position:relative; }
 #chapters { height:6px; display:flex; flex:1; border-radius:5px; overflow:hidden; background:linear-gradient(to right,var(--blue) var(--played),#dae1ec var(--played)); }
