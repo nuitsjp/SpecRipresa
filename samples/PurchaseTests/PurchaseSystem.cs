@@ -1,4 +1,5 @@
 using System.IO;
+using Codeer.Friendly;
 using Codeer.Friendly.Dynamic;
 using RM.Friendly.WPFStandardControls;
 using SpecRipresa;
@@ -16,6 +17,7 @@ public sealed class PurchaseSystem(FriendlyApp app, PurchaseDatabase db)
 
     public MenuPage Menu => new(this);
     public RequestListPage MyRequests => new(this);
+    public RequestListPage Inbox => new(this);
     public RequestPage Request => new(this);
     public PurchaseDatabase Db => db;
 
@@ -38,13 +40,39 @@ public sealed class PurchaseSystem(FriendlyApp app, PurchaseDatabase db)
 public sealed class MenuPage(PurchaseSystem system)
 {
     public bool CanOpenMine => PurchaseSystem.Visible(system.Page.Mine);
+    public bool CanOpenInbox => PurchaseSystem.Visible(system.Page.Inbox);
     public void OpenMine() => new WPFButtonBase(system.Page.Mine).EmulateClick();
+    public void OpenInbox() => new WPFButtonBase(system.Page.Inbox).EmulateClick();
 }
 
+/// <summary>一覧の1行。</summary>
+public sealed record ListRow(string Number, string ItemName, string Applicant, long Amount, string Status);
+
+/// <summary>「自分の申請」と「承認待ち一覧」。</summary>
 public sealed class RequestListPage(PurchaseSystem system)
 {
     public bool CanCreate => PurchaseSystem.Visible(system.Page.NewRequest);
     public void Create() => new WPFButtonBase(system.Page.NewRequest).EmulateClick();
+
+    /// <summary>申請番号の行。一覧になければ null。</summary>
+    public ListRow? Row(string number)
+    {
+        dynamic rows = system.Page.Rows.ItemsSource;
+        for (int i = 0; i < (int)rows.Count; i++)
+        {
+            dynamic row = rows[i];
+            if ((string)row.Number == number)
+                return new(number, (string)row.ItemName, (string)row.Applicant, (long)row.Amount, (string)row.Status);
+        }
+        return null;
+    }
+
+    /// <summary>行の申請番号を押して詳細を開く。</summary>
+    public void Open(string number)
+    {
+        AppVar rows = system.Page.Rows;
+        new WPFButtonBase(rows.VisualTree().ByType<System.Windows.Controls.Button>().ByContentText(number).Single()).EmulateClick();
+    }
 }
 
 public sealed class RequestPage(PurchaseSystem system)
@@ -55,12 +83,19 @@ public sealed class RequestPage(PurchaseSystem system)
     public WPFTextBox Amount => new(View.Amount);
     public WPFTextBox Purpose => new(View.Purpose);
     public string Status => (string)View.Status.Text;
+    public string Message => (string)View.Message.Text;
     public bool CanSubmit => PurchaseSystem.Visible(View.Submit);
+    public bool CanApprove => PurchaseSystem.Visible(View.Approve);
+    public bool CanSendBack => PurchaseSystem.Visible(View.SendBack);
+
+    /// <summary>品名・金額・購入理由がすべて編集できない。</summary>
+    public bool ReadOnly => (bool)View.Item.IsReadOnly && (bool)View.Amount.IsReadOnly && (bool)View.Purpose.IsReadOnly;
 
     /// <summary>画面の「申請番号　REQ-001」から番号だけを返す。下書きでは空。</summary>
     public string Number => ((string)View.Number.Text).Replace("申請番号　", "");
 
     public void Submit() => new WPFButtonBase(View.Submit).EmulateClick();
+    public void Approve() => new WPFButtonBase(View.Approve).EmulateClick();
     public void ReturnToMenu() => new WPFButtonBase(View.MenuButton).EmulateClick();
 }
 

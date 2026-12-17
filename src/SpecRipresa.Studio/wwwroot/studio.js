@@ -85,26 +85,35 @@ function renderHistory() {
   });
 }
 
-// 表の行。key は選択と判定の対象を表す。
+// 表の行。key は選択と判定の対象、call は行が属する呼び出しの位置を表す。業務では呼び出しごとに見出しの行を入れる。
 function rows(record) {
   const list = [];
-  record.before.forEach((p, i) => list.push({ key: "before-" + i, kind: p.kind === "given" ? "前提" : "事前", item: p, minor: p.kind !== "given" }));
-  let group = null;
-  for (const step of record.steps) {
-    if (step.group && step.group !== group) {
-      const members = record.steps.filter(s => s.group === step.group).map(s => s.number);
-      list.push({ group: `${step.group}（手順 ${members[0]}${members.length > 1 ? "〜" + members.at(-1) : ""}）` });
+  const business = record.calls.length > 1;
+  record.calls.forEach((call, c) => {
+    call.setups.forEach((p, i) => list.push({ key: `c${c}-setup-${i}`, kind: "準備", item: p, minor: true, call: c }));
+    if (business) list.push({ header: call, call: c });
+    call.before.forEach((p, i) => list.push({ key: `c${c}-before-${i}`, kind: p.kind === "given" ? "前提" : "事前", item: p, minor: p.kind !== "given", call: c }));
+    let group = null;
+    for (const step of call.steps) {
+      if (step.group && step.group !== group) {
+        const members = call.steps.filter(s => s.group === step.group).map(s => s.number);
+        list.push({ group: `${step.group}（手順 ${members[0]}${members.length > 1 ? "〜" + members.at(-1) : ""}）` });
+      }
+      group = step.group;
+      list.push({ key: "step-" + step.number, item: step, call: c });
+      if (call.database?.afterStep === step.number) list.push({ key: "database", item: call.database, db: true, call: c });
     }
-    group = step.group;
-    list.push({ key: "step-" + step.number, item: step });
-    if (record.database?.afterStep === step.number) list.push({ key: "database", item: record.database, db: true });
-  }
-  record.after.forEach((p, i) => list.push({ key: "after-" + i, kind: p.kind === "then" ? "事後条件" : "事後", item: p, minor: p.kind !== "then" }));
+    call.after.forEach((p, i) => list.push({ key: `c${c}-after-${i}`, kind: p.kind === "then" ? "事後条件" : "事後", item: p, minor: p.kind !== "then", call: c }));
+  });
   return list;
 }
 
+function rowOf(record, key) {
+  return rows(record).find(r => r.key === key);
+}
+
 function itemOf(record, key) {
-  return rows(record).find(r => r.key === key)?.item;
+  return rowOf(record, key)?.item;
 }
 
 function followKey(record) {
@@ -121,6 +130,7 @@ function result(record, row) {
   if (record.waiting === row.key) {
     return `<div class="judge"><button class="pass" data-judge="true">合格</button><button class="fail" data-judge="false">不合格</button></div>`;
   }
+  if (item.enabled === false) return `<span class="mark none">省略</span>`;
   if (!item.status) return `<span class="mark none">—</span>`;
   const auto = item.observations ? item.observations.every(o => o.expected === o.actual) : true;
   let text = item.status === "ok" ? "✓ 合格" : "✗ 不合格";
@@ -142,18 +152,25 @@ function renderRecord(record) {
          <button class="primary" id="run" ${running(state.live) ? "disabled" : ""}>▶ 実行</button>`;
   const table = rows(record).map(row => {
     if (row.group) return `<tr class="group"><td></td><td colspan="3">${esc(row.group)}</td></tr>`;
+    if (row.header) {
+      const call = row.header;
+      const mark = call.status ? `<span class="mark ${call.status}">${call.status === "ok" ? "✓ 合格" : "✗ 不合格"}</span>` : "";
+      return `<tr class="call"><td></td><td><span class="tag">${esc(call.scenario)}</span><b>${esc(call.title)}</b>（${esc(call.path.at(-1))}）</td>
+        <td>${esc(call.inputText)}</td><td>${mark}</td></tr>`;
+    }
     const cls = [row.minor && "minor", row.db && "db", state.selected === row.key && "selected", record.waiting === row.key && "waiting"].filter(Boolean).join(" ");
     const item = row.item;
     const number = row.db ? "DB" : row.kind ?? item.number;
     const body = row.db ? `<span class="title">${esc(item.title)}</span>`
       : row.kind ? esc(item.title) : `<span class="title">${esc(item.title)}</span>${esc(item.action)}`;
-    const expected = row.db ? item.expected : row.kind ? "" : item.expected;
+    const expected = item.expected ?? "";
     return `<tr data-key="${row.key}" class="${cls}"><td class="no">${esc(number)}</td><td>${body}</td><td>${esc(expected)}</td><td>${result(record, row)}</td></tr>`;
   }).join("");
   const failure = record.failure && !live ? `<p class="failure">${esc(record.failure)}</p>` : "";
   $("#content").innerHTML = `
     <div class="title"><span class="tag">${esc(record.scenario)}</span><h1>${esc(record.title)}</h1><div class="actions">${actions}</div></div>
-    <p class="goal"><b>目的</b>${esc(record.goal)}</p>${failure}
+    <p class="goal"><b>目的</b>${esc(record.goal)}</p>
+    ${record.given ? `<p class="goal"><b>前提条件</b>${esc(record.given)}</p><p class="goal"><b>事後条件</b>${esc(record.then)}</p>` : ""}${failure}
     <div class="panes">
       <section class="card"><h2>テスト手順</h2>
         <div class="scroll"><table class="steps"><colgroup><col class="no"><col><col><col class="result"></colgroup>
@@ -190,30 +207,34 @@ function bind(record) {
   $("#rerun")?.addEventListener("click", () => run(record.scenario, record.mode));
   $("#stop")?.addEventListener("click", () => api("runs/current/stop", {}));
   $("#back")?.addEventListener("click", () => { state.opened = null; render(true); });
+  // 動画は呼び出しの区間を切り出したもの。手順の秒数は録画全体の秒数なので、呼び出しの開始を引く。
   const video = $("video");
-  const step = itemOf(record, state.selected);
-  if (video && step?.start != null) video.addEventListener("loadedmetadata", () => video.currentTime = step.start, { once: true });
+  const row = rowOf(record, state.selected);
+  const start = row?.item.start, offset = record.calls[row?.call]?.start ?? 0;
+  if (video && start != null) video.addEventListener("loadedmetadata", () => video.currentTime = Math.max(0, start - offset), { once: true });
 }
 
 function preview(record) {
   if (!state.selected) {
     return `<p class="empty">${record.status ? "行を選ぶと、取得値と操作前後の画面を表示します。" : "実行すると、手順ごとの取得値と操作前後の画面を表示します。全件合格した実行の画像と動画は残しません。"}</p>`;
   }
-  const item = itemOf(record, state.selected);
-  if (!item) return "";
+  const row = rowOf(record, state.selected);
+  if (!row) return "";
+  const item = row.item, call = record.calls[row.call];
   if (state.selected === "database") return database(item);
   const parts = [];
   const files = { before: item.before, after: item.after };
   const views = [["before", "操作前"], ["after", "操作後"]].filter(([k]) => files[k]);
-  if (record.movie) views.push(["movie", "動画"]);
+  if (call.movie) views.push(["movie", "動画"]);
   if (views.length) {
     const view = views.some(([k]) => k === state.view) ? state.view : views.at(-1)[0];
     parts.push(`<div class="views">${views.map(([k, label]) => `<button data-view="${k}" aria-pressed="${k === view}">${label}</button>`).join("")}</div>`);
     parts.push(view === "movie"
-      ? `<video class="shot" src="/runs/${esc(record.id)}/${esc(record.movie)}" controls muted></video>`
+      ? `<video class="shot" src="/runs/${esc(record.id)}/${esc(call.movie)}" controls muted></video>`
       : `<img class="shot" src="/runs/${esc(record.id)}/${esc(files[view])}" alt="${view === "before" ? "操作前" : "操作後"}の画面">`);
   } else if (item.status) {
-    parts.push(`<p class="empty">${record.status === "合格" ? "全件合格したため、画像と動画は残していません。" : "この行の画像はありません。"}</p>`);
+    parts.push(`<p class="empty">${record.status === "合格" ? "全件合格したため、画像と動画は残していません。"
+      : call.status === "ok" ? "この呼び出しは合格したため、画像と動画は残していません。" : "この行の画像はありません。"}</p>`);
   }
   if (item.error) parts.push(`<p class="error">${esc(item.error)}</p>`);
   if (item.observations?.length) {

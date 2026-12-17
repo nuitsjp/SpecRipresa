@@ -60,18 +60,25 @@ public static class SpecRipresaHost
 
     private static void Report(RunRecord record)
     {
-        static string Mark(string? status) => status switch { "ok" => "合格", "ng" => "不合格", _ => "未実行" };
+        static string Mark(ProcedureRecord p) => p.Enabled ? Status(p.Status) : "省略";
+        static string Status(string? status) => status switch { "ok" => "合格", "ng" => "不合格", _ => "未実行" };
+        static void Line(string mark, string text, string? error) => Console.WriteLine($"  {mark,-4} {text}{(error == null ? "" : "　" + error)}");
         Console.WriteLine($"{record.Scenario}　{record.Title}");
-        foreach (var p in record.Before) Console.WriteLine($"  {Mark(p.Status),-4} {p.Title}{(p.Error == null ? "" : "　" + p.Error)}");
-        foreach (var s in record.Steps)
+        foreach (var call in record.Calls)
         {
-            Console.WriteLine($"  {Mark(s.Status),-4} {s.Number}. {s.Title}{(s.Error == null ? "" : "　" + s.Error)}");
-            foreach (var o in s.Observations?.Where(o => !o.Passed) ?? [])
-                Console.WriteLine($"         {o.Name}: 期待値 {o.Expected}　実際 {o.Actual}");
-            if (record.Database is { } db && db.AfterStep == s.Number && db.Status != null)
-                Console.WriteLine($"  {Mark(db.Status),-4} {db.Title}　差分 {db.Comparison?.Differences ?? 0} 件");
+            foreach (var p in call.Setups) Line(Mark(p), "準備　" + p.Title, p.Error);
+            if (record.Calls.Count > 1) Console.WriteLine($"  [{call.Scenario}　{call.Title}]");
+            foreach (var p in call.Before) Line(Mark(p), p.Title, p.Error);
+            foreach (var s in call.Steps)
+            {
+                Line(Status(s.Status), $"{s.Number}. {s.Title}", s.Error);
+                foreach (var o in s.Observations?.Where(o => !o.Passed) ?? [])
+                    Console.WriteLine($"         {o.Name}: 期待値 {o.Expected}　実際 {o.Actual}");
+                if (call.Database is { } db && db.AfterStep == s.Number && db.Status != null)
+                    Line(Status(db.Status), $"{db.Title}　差分 {db.Comparison?.Differences ?? 0} 件", null);
+            }
+            foreach (var p in call.After) Line(Mark(p), p.Title, p.Error);
         }
-        foreach (var p in record.After) Console.WriteLine($"  {Mark(p.Status),-4} {p.Title}{(p.Error == null ? "" : "　" + p.Error)}");
         Console.WriteLine($"結果: {record.Status}{(record.Failure == null ? "" : "　" + record.Failure)}");
         Console.WriteLine($"記録: {Path.Combine("runs", record.Id!)}");
     }

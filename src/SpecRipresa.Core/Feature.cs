@@ -14,7 +14,7 @@ public sealed record Outcome<TSystem, TInput, TOutput>(
     string Text, Func<TSystem, TInput, Observation[]> Check, Func<TSystem, TInput, TOutput> Output);
 
 /// <summary>
-/// 機能のシナリオ。事前処理、前提条件、手順、事後条件と出力、事後処理を持つ。
+/// 機能のシナリオ。事前処理、前提条件、手順、事後条件と出力、事後処理を持つ。単独でも業務からの呼び出しでも実行できる。
 /// 定義を読むときは各メソッドで文言と処理を集めるだけで、処理は実行時にだけ呼ぶ。
 /// </summary>
 public abstract class Feature<TSystem, TInput, TOutput> : IScenario<TSystem>
@@ -24,13 +24,21 @@ public abstract class Feature<TSystem, TInput, TOutput> : IScenario<TSystem>
     public abstract string[] Path { get; }
     public abstract string Goal { get; }
 
+    /// <summary>実行中の呼び出しの入力。手順の処理から参照する。</summary>
+    protected TInput Input { get; private set; } = default!;
+
+    /// <summary>単独実行の入力。入力を持つ機能は、事前処理で用意するデータに合わせて返す。</summary>
+    protected virtual TInput StandaloneInput => typeof(TInput) == typeof(None)
+        ? (TInput)(object)None.Value
+        : throw new NotSupportedException($"{Id} は単独実行の入力を定義していません。");
+
     protected abstract void Prepare(Preparations<TSystem> p);
     protected abstract Condition<TSystem, TInput> Given();
     protected abstract void Steps(Steps<TSystem> s);
     protected abstract Outcome<TSystem, TInput, TOutput> Then();
     protected virtual void Cleanup(Preparations<TSystem> p) { }
 
-    public ScenarioPlan<TSystem> Describe()
+    public FeaturePlan<TSystem> Plan()
     {
         var preparations = new Preparations<TSystem>();
         Prepare(preparations);
@@ -40,11 +48,38 @@ public abstract class Feature<TSystem, TInput, TOutput> : IScenario<TSystem>
         Cleanup(cleanups);
         var given = Given();
         var then = Then();
-        // 単独実行では入力がないため既定値を渡す。呼び出し元からの入力は業務の実装（Issue #1 フェーズ5）で扱う。
-        TInput input = typeof(TInput) == typeof(None) ? (TInput)(object)None.Value : default!;
-        return new ScenarioPlan<TSystem>(
-            Id, Title, Path, Goal, preparations.Items, new(given.Text, s => given.Check(s, input)),
-            steps.Items, new(then.Text, s => then.Check(s, input)), s => then.Output(s, input), cleanups.Items);
+        return new FeaturePlan<TSystem>(
+            Id, Title, Path, preparations.Items, new(given.Text, s => given.Check(s, Input)),
+            steps.Items, new(then.Text, s => then.Check(s, Input)), s => then.Output(s, Input), cleanups.Items,
+            input => Input = (TInput)input!);
+    }
+
+    /// <summary>単独実行の定義。事前処理と事後処理をすべて行い、DB 照合も行う。</summary>
+    public ScenarioPlan<TSystem> Describe() => new(Id, Title, Path, Goal, null, null,
+        [new CallPlan<TSystem>(Plan(), SpecRipresa.Prepare.All, Cleanup: true, VerifyDatabase: true, null, () => StandaloneInput, [], new())]);
+}
+
+/// <summary>
+/// 業務のシナリオ。機能の呼び出しと、呼び出しの間に入れる準備（DB 登録など）を順に並べる。自分では画面を操作しない。
+/// </summary>
+public abstract class Business<TSystem> : IScenario<TSystem>
+{
+    public abstract string Id { get; }
+    public abstract string Title { get; }
+    public abstract string[] Path { get; }
+    public abstract string Goal { get; }
+
+    /// <summary>仕様書に表示する前提条件と事後条件。確認は呼び出した機能がそれぞれ行う。</summary>
+    public abstract string Given { get; }
+    public abstract string Then { get; }
+
+    protected abstract void Flow(Flow<TSystem> f);
+
+    public ScenarioPlan<TSystem> Describe()
+    {
+        var flow = new Flow<TSystem>();
+        Flow(flow);
+        return new(Id, Title, Path, Goal, Given, Then, flow.Calls);
     }
 }
 
@@ -54,20 +89,88 @@ public interface IScenario<TSystem>
     ScenarioPlan<TSystem> Describe();
 }
 
-/// <summary>実行と仕様書の表示に使う、型引数を TSystem だけにした定義。</summary>
+/// <summary>呼び出しごとの事前処理。All は DB 初期化とアカウント切り替え、AccountOnly はアカウント切り替えだけを行う。</summary>
+public enum Prepare { All, AccountOnly, None }
+
+public sealed class Flow<TSystem>
+{
+    private List<Setup<TSystem>> setups = [];
+    internal List<CallPlan<TSystem>> Calls { get; } = [];
+
+    /// <summary>入力を持たない機能を呼び出す。</summary>
+    public Call<TOutput> Call<TOutput>(Feature<TSystem, None, TOutput> feature, Prepare prepare, bool cleanup) =>
+        Add<TOutput>(feature.Plan(), prepare, cleanup, null, () => None.Value);
+
+    /// <summary>機能を呼び出す。input は仕様書に表示する文、value は前の呼び出しの出力から入力を作る処理で、呼び出しの直前に評価する。</summary>
+    public Call<TOutput> Call<TInput, TOutput>(Feature<TSystem, TInput, TOutput> feature, Prepare prepare, bool cleanup,
+        string input, Func<TInput> value) =>
+        Add<TOutput>(feature.Plan(), prepare, cleanup, input, () => value());
+
+    /// <summary>次の呼び出しの前に行う準備。番号を付けず、判定もしない。</summary>
+    public void Prepare(string title, string expected, Action<TSystem> run) => setups.Add(new(title, expected, run));
+
+    private Call<TOutput> Add<TOutput>(FeaturePlan<TSystem> feature, Prepare prepare, bool cleanup, string? input, Func<object?> value)
+    {
+        var output = new OutputSlot();
+        Calls.Add(new(feature, prepare, cleanup, VerifyDatabase: false, input, value, setups, output));
+        setups = [];
+        return new Call<TOutput>(feature.Id, output);
+    }
+}
+
+/// <summary>呼び出しの参照。Output は事後条件を満たした後にだけ読める。</summary>
+public sealed class Call<TOutput>
+{
+    private readonly string scenario;
+    private readonly OutputSlot slot;
+
+    internal Call(string scenario, OutputSlot slot) => (this.scenario, this.slot) = (scenario, slot);
+
+    public TOutput Output => slot.Has ? (TOutput)slot.Value! : throw new InvalidOperationException($"{scenario} の出力がまだありません。");
+}
+
+/// <summary>呼び出しの出力の置き場所。実行の開始時に空にする。</summary>
+public sealed class OutputSlot
+{
+    public bool Has { get; private set; }
+    public object? Value { get; private set; }
+
+    public void Set(object? value) => (Has, Value) = (true, value);
+    public void Clear() => (Has, Value) = (false, null);
+}
+
+/// <summary>実行と仕様書の表示に使う、型引数を TSystem だけにした定義。Given・Then は業務でだけ持つ。</summary>
 public sealed record ScenarioPlan<TSystem>(
-    string Id, string Title, string[] Path, string Goal,
+    string Id, string Title, string[] Path, string Goal, string? Given, string? Then,
+    IReadOnlyList<CallPlan<TSystem>> Calls);
+
+/// <summary>機能の呼び出し。単独実行は呼び出し1件の業務として扱う。</summary>
+public sealed record CallPlan<TSystem>(
+    FeaturePlan<TSystem> Feature, Prepare Prepare, bool Cleanup, bool VerifyDatabase,
+    string? Input, Func<object?> Value, IReadOnlyList<Setup<TSystem>> Setups, OutputSlot Output)
+{
+    /// <summary>事前処理を実行するか。DB 初期化などはすべて行う場合だけ、アカウント切り替えは AccountOnly でも行う。</summary>
+    public bool Enabled(Preparation<TSystem> preparation) =>
+        Prepare == Prepare.All || Prepare == Prepare.AccountOnly && preparation.Kind == "account";
+}
+
+public sealed record FeaturePlan<TSystem>(
+    string Id, string Title, string[] Path,
     IReadOnlyList<Preparation<TSystem>> Preparations,
     Check<TSystem> Given,
     IReadOnlyList<Step<TSystem>> Steps,
     Check<TSystem> Then,
     Func<TSystem, object?> Output,
-    IReadOnlyList<Preparation<TSystem>> Cleanups);
+    IReadOnlyList<Preparation<TSystem>> Cleanups,
+    Action<object?> Bind);
 
 public sealed record Check<TSystem>(string Text, Func<TSystem, Observation[]> Run);
 
 /// <summary>事前処理・事後処理。番号を付けず、目視判定もしない。</summary>
 public sealed record Preparation<TSystem>(string Kind, string Title, Action<TSystem> Run);
+
+/// <summary>業務の準備。呼び出しの間に行う DB 登録など。</summary>
+public sealed record Setup<TSystem>(string Title, string Expected, Action<TSystem> Run);
 
 public sealed class Preparations<TSystem>
 {

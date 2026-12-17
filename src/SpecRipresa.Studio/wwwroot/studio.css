@@ -65,6 +65,8 @@ td { padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top;
 .steps .no { text-align:center; font-weight:600; }
 .steps .minor td { font-size:12.5px; padding:7px 12px; color:var(--sub); }
 .steps .group td { background:#f1f4f9; font-weight:600; color:var(--body); font-size:13px; padding:7px 12px; }
+.steps .call td { background:#e9eefb; border-top:2px solid #c9d4f2; font-size:13.5px; padding:9px 12px; }
+.steps .call .tag { margin-right:8px; }
 .steps .title { font-weight:600; color:var(--ink); display:block; }
 .steps .db .title { color:var(--ok); }
 .mark { font-weight:700; }

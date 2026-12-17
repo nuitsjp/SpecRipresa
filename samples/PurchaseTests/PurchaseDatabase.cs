@@ -29,13 +29,53 @@ public sealed class PurchaseDatabase(string path)
         ["PurchaseRequest"] = "Number", ["RequestHistory"] = "Seq", ["Notification"] = "NoticeNo"
     };
 
-    /// <summary>申請・履歴・通知をすべて削除する。DB 初期化と事後処理の両方で使う。</summary>
-    public void Clear()
+    /// <summary>申請・履歴・通知・見積書をすべて削除する。DB 初期化と事後処理の両方で使う。</summary>
+    public void Clear() => Execute("DELETE FROM PurchaseRequest; DELETE FROM RequestHistory; DELETE FROM Notification; DELETE FROM Quote;");
+
+    /// <summary>
+    /// 機能の単独実行の DB 初期化。サンプルの申請 REQ-001 と見積書を、承認待ちまたは承認済みの状態で登録する。
+    /// 業務では前の機能が画面から登録するため使わない。
+    /// </summary>
+    public void Seed(bool approved)
+    {
+        Clear();
+        Execute($"""
+            INSERT INTO PurchaseRequest VALUES('{Sample.Number}', '{Sample.Applicant}', '{Sample.Item}', {Sample.Amount}, '{Sample.Purpose}',
+              '{(approved ? "承認済み" : "承認待ち")}', {(approved ? $"'{Sample.Reviewer}'" : "NULL")}, NULL);
+            INSERT INTO RequestHistory VALUES('{Sample.Number}', 1, '下書き作成', '{Sample.Applicant}', '下書き', {Sample.Amount});
+            INSERT INTO RequestHistory VALUES('{Sample.Number}', 2, '申請', '{Sample.Applicant}', '承認待ち', {Sample.Amount});
+            INSERT INTO Notification VALUES('{Sample.Number}', 'N-01', '申請受付', '{Sample.Applicant}', '送信済み');
+            INSERT INTO Notification VALUES('{Sample.Number}', 'N-02', '承認依頼', '{Sample.Reviewer}', '送信済み');
+            INSERT INTO Quote VALUES('{Sample.Number}', {Sample.Amount});
+            """);
+        if (approved)
+        {
+            Execute($"""
+                INSERT INTO RequestHistory VALUES('{Sample.Number}', 3, '承認', '{Sample.Reviewer}', '承認済み', {Sample.Amount});
+                INSERT INTO Notification VALUES('{Sample.Number}', 'N-03', '承認完了', '{Sample.Applicant}', '送信済み');
+                """);
+        }
+    }
+
+    /// <summary>見積金額を登録する。業務で申請と承認の間に行う準備。</summary>
+    public void RegisterQuote(string number, long amount)
     {
         using var connection = Open();
         using var command = connection.CreateCommand();
-        command.CommandText = "DELETE FROM PurchaseRequest; DELETE FROM RequestHistory; DELETE FROM Notification;";
+        command.CommandText = "INSERT INTO Quote VALUES($n, $a)";
+        command.Parameters.AddWithValue("$n", number);
+        command.Parameters.AddWithValue("$a", amount);
         command.ExecuteNonQuery();
+    }
+
+    /// <summary>申請の状態。申請がなければ null。</summary>
+    public string? Status(string number)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT Status FROM PurchaseRequest WHERE Number = $n";
+        command.Parameters.AddWithValue("$n", number);
+        return command.ExecuteScalar() as string;
     }
 
     public string? LatestNumber()
@@ -67,6 +107,14 @@ public sealed class PurchaseDatabase(string path)
             set[table.Id] = rows;
         }
         return set;
+    }
+
+    private void Execute(string sql)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
     }
 
     private SqliteConnection Open()

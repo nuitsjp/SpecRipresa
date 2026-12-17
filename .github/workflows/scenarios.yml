@@ -1,11 +1,13 @@
-# F-01 を Windows ランナーで無人実行する。正常例は合格して証跡を残さず、
-# PurchaseApp の不具合を再現した例は DB 照合で不合格になり、画像と動画を残すことを確かめる。
-name: f01
+# 備品購入のシナリオを Windows ランナーで無人実行し、合否と残る証跡を確かめる。
+#   正常例: F-01・F-04・F-08・B-01 が合格し、証跡を残さない。
+#   不具合の例: F-01 は DB 照合で不合格になり、画像と動画を残す。
+#               B-01 は F-04 の承認で不合格になり、F-04 の画像と動画だけを残す。
+name: scenarios
 on:
   workflow_dispatch:
   push:
     branches: [nuitsjp/resolve-issue-1]
-    paths: [src/**, samples/**, .github/workflows/f01.yml]
+    paths: [src/**, samples/**, .github/workflows/scenarios.yml]
 jobs:
   run:
     runs-on: windows-2025
@@ -18,31 +20,41 @@ jobs:
         run: choco install ffmpeg -y --no-progress
       - name: ビルド
         run: dotnet build samples/PurchaseTests -c Release --nologo
-      - name: F-01 を実行する
+      - name: シナリオを実行する
         shell: pwsh
         run: |
           $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + $env:Path
           $exe = (Resolve-Path samples/PurchaseTests/bin/Release/net10.0-windows10.0.22621.0/PurchaseTests.exe).Path
-          New-Item -ItemType Directory out/pass, out/defect | Out-Null
-          Push-Location out/pass
-          & $exe run F-01
-          if ($LASTEXITCODE -ne 0) { throw "正常例の終了コードが $LASTEXITCODE でした。" }
-          Pop-Location
-          Push-Location out/defect
-          $env:PURCHASEAPP_DEFECT = 'status'
-          & $exe run F-01
-          if ($LASTEXITCODE -ne 1) { throw "不具合の例の終了コードが $LASTEXITCODE でした。" }
-          Remove-Item Env:PURCHASEAPP_DEFECT
-          Pop-Location
-          $pass = Get-ChildItem out/pass/runs -Directory | Select-Object -First 1
-          if ((Get-ChildItem $pass.FullName).Name -ne 'record.json') { throw '合格した実行に証跡が残っています。' }
-          $defect = Get-ChildItem out/defect/runs -Directory | Select-Object -First 1
-          $record = Get-Content "$($defect.FullName)/record.json" -Raw | ConvertFrom-Json
-          if ($record.database.status -ne 'ng' -or -not (Test-Path "$($defect.FullName)/F-01.webm")) { throw '不合格の記録が想定と異なります。' }
+          function Invoke-Scenario($folder, $id, $expected, $defect) {
+            New-Item -ItemType Directory -Force "out/$folder" | Out-Null
+            Push-Location "out/$folder"
+            if ($defect) { $env:PURCHASEAPP_DEFECT = $defect } else { Remove-Item Env:PURCHASEAPP_DEFECT -ErrorAction Ignore }
+            & $exe run $id
+            $code = $LASTEXITCODE
+            Pop-Location
+            if ($code -ne $expected) { throw "$folder の $id の終了コードが $code でした（期待値 $expected）。" }
+            $run = Get-ChildItem "out/$folder/runs" -Directory | Where-Object Name -like "*-$id" | Select-Object -Last 1
+            [pscustomobject]@{ Folder = $run.FullName; Record = Get-Content "$($run.FullName)/record.json" -Raw | ConvertFrom-Json }
+          }
+          foreach ($id in 'F-01', 'F-04', 'F-08', 'B-01') {
+            $run = Invoke-Scenario pass $id 0 $null
+            if ((Get-ChildItem $run.Folder).Name -ne 'record.json') { throw "合格した $id の実行に証跡が残っています。" }
+          }
+
+          $f01 = Invoke-Scenario defect-status F-01 1 status
+          if ($f01.Record.calls[0].database.status -ne 'ng' -or -not (Test-Path "$($f01.Folder)/F-01.webm")) { throw 'F-01 の不合格の記録が想定と異なります。' }
+
+          $b01 = Invoke-Scenario defect-approve B-01 1 approve
+          $calls = $b01.Record.calls
+          if ($calls[0].status -ne 'ok' -or $calls[1].status -ne 'ng' -or $calls[2].status) { throw "B-01 の呼び出しの結果が想定と異なります: $($calls.status -join ', ')" }
+          if ($calls[2].after[1].status -ne 'ok') { throw 'B-01 で最後の呼び出しのデータ削除が実行されていません。' }
+          $files = (Get-ChildItem $b01.Folder).Name | Sort-Object
+          $expectedFiles = @('F-04.webm', 'record.json') + (8..11 | ForEach-Object { '{0:00}-after.png' -f $_; '{0:00}-before.png' -f $_ }) | Sort-Object
+          if (Compare-Object $files $expectedFiles) { throw "B-01 の証跡が想定と異なります: $($files -join ', ')" }
           # 不具合の例の終了コード 1 が手順の結果にならないようにする。
           exit 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: f01
+          name: scenarios
           path: out/
