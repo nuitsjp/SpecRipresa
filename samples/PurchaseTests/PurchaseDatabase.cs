@@ -95,6 +95,16 @@ public sealed class PurchaseDatabase(string path)
         return command.ExecuteScalar() as string;
     }
 
+    /// <summary>申請の見積金額。見積書がなければ null。</summary>
+    public long? Quote(string number)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT Amount FROM Quote WHERE Number = $n";
+        command.Parameters.AddWithValue("$n", number);
+        return command.ExecuteScalar() is long amount ? amount : null;
+    }
+
     public string? LatestNumber()
     {
         using var connection = Open();
