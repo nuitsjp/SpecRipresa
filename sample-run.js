@@ -1,4 +1,4 @@
-// 伴走モードで承認の手順9を不合格にした実行記録。説明用のコメントを追加。
+// 不合格例専用のWPF画面で「差し戻す」を非表示にし、手順9の目視判定と証跡を記録。
 const sampleRun = {
   "scenario": "B-01",
   "title": "申請から承認まで",
@@ -774,7 +774,7 @@ const sampleRun = {
       "endSeconds": 0.25,
       "before": "media/applicantMenu.png",
       "after": "media/reviewerMenu.png",
-      "movie": "media/B-01-F-04.webm",
+      "movie": "media/missing-send-back.webm",
       "observed": {
         "after": {
           "role": "承認者",
@@ -807,7 +807,7 @@ const sampleRun = {
       "endSeconds": 0.5,
       "before": "media/reviewerMenu.png",
       "after": "media/inbox.png",
-      "movie": "media/B-01-F-04.webm",
+      "movie": "media/missing-send-back.webm",
       "observed": {
         "after": {
           "role": "承認者",
@@ -845,8 +845,8 @@ const sampleRun = {
       "startSeconds": 0.5,
       "endSeconds": 0.75,
       "before": "media/inbox.png",
-      "after": "media/reviewing.png",
-      "movie": "media/B-01-F-04.webm",
+      "after": "media/missing-send-back.png",
+      "movie": "media/missing-send-back.webm",
       "observed": {
         "after": {
           "role": "承認者",
@@ -859,18 +859,27 @@ const sampleRun = {
         },
         "number": "申請番号　REQ-001",
         "editable": false,
-        "canReview": true
+        "canReview": true,
+        "canSendBack": false
       },
       "preparation": false,
       "automated": true,
       "completed": 1797487092169,
       "checks": [
         {
-          "text": "27インチ 液晶モニター、38,500円の明細と「承認する」「差し戻す」が表示される。",
+          "text": "「差し戻す」と「承認する」の両方が表示される。",
           "verdict": "ng"
         }
       ],
-      "comment": "不合格の記録例です。承認画面の操作前後と動画を確認してください。",
+      "finding": {
+        "automatedSubject": "申請内容",
+        "manualSubject": "ボタン表示",
+        "title": "「差し戻す」ボタンが表示されない",
+        "expected": "「差し戻す」と「承認する」の2つ",
+        "actual": "「承認する」のみ",
+        "region": { "x": 64.3, "y": 87.7, "width": 12.6, "height": 8.8 }
+      },
+      "comment": "品名と金額は一致しています。差し戻し理由の入力欄はありますが、申請者に戻す操作ができません。",
       "judged": 1797487092274
     },
     {
@@ -882,9 +891,9 @@ const sampleRun = {
       "expected": "38,500円で承認済みになり、決裁ボタンが消える。",
       "startSeconds": 0.75,
       "endSeconds": 1,
-      "before": "media/reviewing.png",
+      "before": "media/missing-send-back.png",
       "after": "media/approved.png",
-      "movie": "media/B-01-F-04.webm",
+      "movie": "media/missing-send-back.webm",
       "observed": {
         "after": {
           "role": "承認者",
@@ -922,7 +931,7 @@ const sampleRun = {
       "endSeconds": 1.25,
       "before": "media/approved.png",
       "after": "media/reviewerMenu.png",
-      "movie": "media/B-01-F-04.webm",
+      "movie": "media/missing-send-back.webm",
       "observed": {
         "after": {
           "role": "承認者",
