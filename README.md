@@ -2,7 +2,7 @@
 
 **テスト手順を読みながら、動く画面を見て、判断が必要なところで一緒に確かめる。**
 
-SpecRipresa（スペックリプレーザ）は、WPF アプリのテスト仕様書を自動モードと伴走モードで実行し、失敗した箇所を画面・動画・取得値から調べるためのツールです。備品購入申請を題材に、ブラウザーだけで動く**操作モック**（全10シナリオ）と、実際の WPF アプリを操作・録画する**実装**（現在は F-01 のみ）があります。モックは収録済みの画像・動画と模擬データで動作します。実装までの計画は [Issue #1](https://github.com/nuitsjp/SpecRipresa/issues/1) にあります。
+SpecRipresa（スペックリプレーザ）は、WPF アプリのテスト仕様書を自動モードと伴走モードで実行し、失敗した箇所を画面・動画・取得値から調べるためのツールです。備品購入申請を題材に、ブラウザーだけで動く**操作モック**（全10シナリオ）と、実際の WPF アプリを操作・録画する**実装**（現在は F-01、F-04、F-08 と、それらを呼び出す B-01）があります。モックは収録済みの画像・動画と模擬データで動作します。実装までの計画は [Issue #1](https://github.com/nuitsjp/SpecRipresa/issues/1) にあります。
 
 **[ブラウザーでモックを開く](https://nuitsjp.github.io/SpecRipresa/index.html)**　·　[テスト仕様書を読む](docs/purchase.md)　·　[サンプル一式をダウンロード](https://github.com/nuitsjp/SpecRipresa/archive/refs/heads/main.zip)　·　[WPF サンプルのコード](samples/PurchaseApp)
 
@@ -92,21 +92,21 @@ SpecRipresa（スペックリプレーザ）は、WPF アプリのテスト仕�
 - 履歴を開いても、仕様書の実行モードの選択は変わりません。「再実行」は記録時のモード、実行設定、グループを使い、判定はやり直します。
 - 分類、グループ、実行設定、実行履歴はそのブラウザーのローカルストレージに保存します。配布ファイルや過去の実行結果は書き換わりません。
 
-## 実アプリで F-01 を実行する
+## 実アプリでシナリオを実行する
 
-[samples/PurchaseTests](samples/PurchaseTests) は C# で書いた F-01 のテスト仕様書です。この実行ファイルが、ブラウザーで閲覧・実行する Studio と、コマンドラインの無人実行を兼ねます。Windows 11 22H2 以降、.NET 10 SDK、PATH 上の FFmpeg が必要です。リポジトリのルートで実行します。
+[samples/PurchaseTests](samples/PurchaseTests) は C# で書いた F-01、F-04、F-08、B-01 のテスト仕様書です。この実行ファイルが、ブラウザーで閲覧・実行する Studio と、コマンドラインの無人実行を兼ねます。Windows 11 22H2 以降、.NET 10 SDK、PATH 上の FFmpeg が必要です。リポジトリのルートで実行します。
 
 ```powershell
 dotnet run --project samples/PurchaseTests -c Release              # Studio を起動し、ブラウザーで http://127.0.0.1:5280/ を開く
 dotnet run --project samples/PurchaseTests -c Release -- run F-01  # 自動モードで無人実行する。終了コードは 0 合格、1 不合格、2 中断・エラー
 ```
 
-1. Studio で「実行」を押すと、PurchaseApp を起動し、DB の初期化、利用者の切り替え、前提条件の確認、手順1〜7、申請後の DB 照合、事後条件、データの削除を順に行います。
+1. Studio で F-01 を選んで「実行」を押すと、PurchaseApp を起動し、DB の初期化、利用者の切り替え、前提条件の確認、手順1〜7、申請後の DB 照合、事後条件、データの削除を順に行います。
 2. 「伴走モード」では手順ごとと DB 照合で止まります。プレビューで操作後の画面と取得値を確かめ、「合格」か「不合格」を押します。判定を待つ間は録画を止めるため、待ち時間は動画に入りません。「停止」を押すと中断し、データの削除だけを行ってアプリを終了します。
 
 ![伴走モードで手順1の判定を待っている画面。右に操作後の画面と取得値が表示される](docs/run-guided.png)
 
-3. 記録はカレントフォルダーの `runs/<開始日時>-F-01/` に保存し、「実行履歴」から開けます。全件合格した実行は `record.json` だけを残し、それ以外は手順ごとの操作前後の画像と、実行済み区間の動画（`F-01.webm`）を残します。
+3. 記録はカレントフォルダーの `runs/<開始日時>-<シナリオID>/` に保存し、「実行履歴」から開けます。全件合格した実行は `record.json` だけを残し、それ以外は手順ごとの操作前後の画像と、実行済み区間の動画（`F-01.webm`）を残します。
 
 ![伴走モードで手順3を不合格と判定した記録。判定コメントと操作後の画面が表示される](docs/run-history.png)
 
@@ -120,18 +120,37 @@ Remove-Item Env:PURCHASEAPP_DEFECT
 
 ![DB 照合で購入申請の状態が期待値「承認待ち」と異なり「下書き」になっている記録](docs/run-db-diff.png)
 
-[.github/workflows/f01.yml](.github/workflows/f01.yml) は、GitHub Actions の Windows ランナーで正常例と不具合の例を無人実行し、終了コードと残った証跡を確かめます。
+### B-01 で機能を呼び出す
+
+B-01 は F-01 → 見積金額の登録 → F-04 → F-08 の順に実行します。手順の番号は1〜14の通し番号です。
+
+- F-01 の申請番号を F-04 に、F-04 の申請番号と金額を F-08 に引き継ぎます。F-04 と F-08 は単独実行では DB 初期化で申請を登録しますが、B-01 では DB 初期化を省略し、前の機能が登録した申請を使います。
+- 担当者は呼び出しごとに切り替えます（F-04 は森 健太、F-08 は青木 遥）。データの削除は最後の F-08 の後に1回だけ行います。
+- DB 照合は機能の単独実行でだけ行い、B-01 では F-08 の画面で承認結果を確かめます。
+- 途中で失敗したら残りの呼び出しは実行せず、最後の F-08 のデータ削除だけを行います。画像と動画は失敗した呼び出しの分だけ残します。
+
+承認で失敗する例は、承認しても状態が変わらない不具合を再現して作れます。F-04 の手順10と事後条件が不合格になり、F-04 の画像（手順8〜11）と動画（`F-04.webm`）だけが残ります。
+
+```powershell
+$env:PURCHASEAPP_DEFECT = 'approve'
+dotnet run --project samples/PurchaseTests -c Release -- run B-01
+Remove-Item Env:PURCHASEAPP_DEFECT
+```
+
+![B-01 の F-04 で、承認後も状態が「承認待ち」のまま決裁ボタンが残り、不合格になった記録](docs/run-business.png)
+
+[.github/workflows/scenarios.yml](.github/workflows/scenarios.yml) は、GitHub Actions の Windows ランナーで4件の正常例と2件の不具合の例を無人実行し、終了コードと残った証跡を確かめます。
 
 | プロジェクト | 役割 |
 | --- | --- |
-| [src/SpecRipresa.Core](src/SpecRipresa.Core) | シナリオの定義（`Feature`）、取得値（`Expect`）、DB 照合の比較、実行記録、拡張用インターフェース |
-| [src/SpecRipresa.Runner](src/SpecRipresa.Runner) | 事前処理から事後処理までの実行、伴走モードの判定待ち、証跡の保存と削除 |
+| [src/SpecRipresa.Core](src/SpecRipresa.Core) | シナリオの定義（機能 `Feature`、業務 `Business`）、取得値（`Expect`）、DB 照合の比較、実行記録、拡張用インターフェース |
+| [src/SpecRipresa.Runner](src/SpecRipresa.Runner) | 呼び出しごとの準備から事後処理までの実行、入出力の引き継ぎ、伴走モードの判定待ち、証跡の保存と削除 |
 | [src/SpecRipresa.Wpf.Friendly](src/SpecRipresa.Wpf.Friendly) | Friendly による起動・接続と、.NET 9 以降で必要な MessagePack のシリアライザー |
 | [src/SpecRipresa.Capture](src/SpecRipresa.Capture) | Windows Graphics Capture による録画と画像の保存。FFmpeg で動画を書き出す |
 | [src/SpecRipresa.Studio](src/SpecRipresa.Studio) | ローカル Web サーバーとブラウザー UI、コマンドライン |
-| [samples/PurchaseTests](samples/PurchaseTests) | 備品購入申請のシステムクラス（画面操作と DB 操作）と F-01 の定義 |
+| [samples/PurchaseTests](samples/PurchaseTests) | 備品購入申請のシステムクラス（画面操作と DB 操作）と F-01、F-04、F-08、B-01 の定義 |
 
-業務シナリオ（B-01）と F-02〜F-08 は、フェーズ5・6で実装します。録画について確認できていない点は [#3](https://github.com/nuitsjp/SpecRipresa/issues/3)〜[#5](https://github.com/nuitsjp/SpecRipresa/issues/5) にあります。
+B-02 と F-02、F-03、F-05〜F-07、Studio の実行設定（呼び出しごとの事前処理・事後処理の切り替え）はフェーズ6で実装します。現在は C# の定義に書いた既定の設定で実行します。録画について確認できていない点は [#3](https://github.com/nuitsjp/SpecRipresa/issues/3)〜[#5](https://github.com/nuitsjp/SpecRipresa/issues/5) にあります。
 
 ## モックで再現できる範囲と実装が必要な機能
 
@@ -144,7 +163,7 @@ Remove-Item Env:PURCHASEAPP_DEFECT
 | 実行と保存 | ブラウザーだけで動き、設定と履歴はローカルストレージに保存します。 | ブラウザーから実アプリの実行を指示する。CLI と Windows 上の CI で無人実行する。 |
 | テスト定義 | JavaScript のサンプル定義（`mock/specification.js`、`mock/navigation.js`）です。 | C# でテストを定義し、仕様書の表示と両モードの実行で共有する。 |
 
-F-01 については、上の表の「実装で必要なこと」を [実アプリで F-01 を実行する](#実アプリで-f-01-を実行する) で実現しました。[WPF サンプル](samples/PurchaseApp)には、メニュー、自分の申請の一覧、SQLite の DB を追加しています。承認待ち一覧と申請状況照会（F-08）の画面はまだありません。
+F-01、F-04、F-08、B-01 については、上の表の「実装で必要なこと」を [実アプリでシナリオを実行する](#実アプリでシナリオを実行する) で実現しました。[WPF サンプル](samples/PurchaseApp)には、メニュー、自分の申請の一覧、承認待ち一覧、申請の詳細、SQLite の DB を追加しています。
 
 ## 設計上の決定事項
 
@@ -182,7 +201,7 @@ Windows と .NET 10 SDK を使います。リポジトリのルートで実行�
 dotnet run --project samples/PurchaseApp
 ```
 
-メニューから「自分の申請」と「新規申請」を開けます。申請は実行ファイルと同じフォルダーの `purchase.db`（SQLite）に保存します。`--db <ファイル>` で保存先を変えられます。メニュー右上のボタンで承認者に切り替えられますが、承認者の画面はまだありません。
+申請者のメニューから「自分の申請」と「新規申請」を開けます。メニュー右上のボタンで承認者に切り替えると、「承認待ち一覧」から申請を開いて承認できます。承認には見積書の登録が必要で、テストでは DB に直接登録します。差し戻しの操作は DB に保存しません（フェーズ6で対応します）。申請は実行ファイルと同じフォルダーの `purchase.db`（SQLite）に保存します。`--db <ファイル>` で保存先を変えられます。
 
 ## 仕様と画面を検証する
 

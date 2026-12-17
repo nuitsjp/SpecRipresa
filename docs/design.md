@@ -36,15 +36,15 @@ return await SpecRipresaHost.Run(args, new PurchaseSystemFactory());
 | モックでの名前 | C# の型 | 内容 |
 | --- | --- | --- |
 | シナリオ（機能） | `Feature<TSystem, TInput, TOutput>` | 事前処理、前提条件、手順、事後条件と出力、事後処理を持つ。単独でも呼び出し先としても実行できる |
-| シナリオ（業務） | `Business<TSystem>` | 機能の呼び出しと準備（DB 登録など）を順に並べる。自分では画面を操作しない |
+| シナリオ（業務） | `Business<TSystem>` | 機能の呼び出しと準備（DB 登録など）を `Flow` で順に並べる。自分では画面を操作しない |
 | 分類 | `Scenario.Path` と `ProjectSettings.Levels` | シナリオは分類の値だけを持つ。階層名は設定で変えられ、呼び出し関係とは独立している |
 | 手順 | `Step` | 番号の対象。操作の文言、期待値の文言、操作、自動確認、取得値 |
 | グループ | `StepGroup` | 1段階だけ。同じ機能の連続した手順をまとめる |
 | 事前処理・事後処理 | `Preparation` | DB 初期化、アカウント切り替え、データ削除。番号を付けず判定しない |
-| 準備（業務の DB 更新） | `BusinessPreparation` | 呼び出しの間に入れる処理。例：見積金額の登録 |
+| 準備（業務の DB 更新） | `Setup`（`Flow.Prepare` で追加） | 呼び出しの間に入れる処理。例：見積金額の登録 |
 | DB 照合 | `DatabaseVerification` | 登録を伴う手順の直後に複数テーブルの行と列を照合する。機能の単独実行でだけ行う |
-| 実行設定 | `RunSettings` | 呼び出しごとの DB 初期化・アカウント切り替え・データ削除のオンオフ、準備の値 |
-| 実行記録 | `RunRecord` | モード、実行設定、手順ごとの結果・判定・コメント、処理記録、出力、証跡の参照 |
+| 実行設定 | `Prepare`（All・AccountOnly・None）と `cleanup` | 呼び出しごとの DB 初期化・アカウント切り替え・データ削除のオンオフ。既定値を C# に書く。Studio での変更はフェーズ6で実装する |
+| 実行記録 | `RunRecord`・`CallRecord` | モード、結果、失敗の理由。呼び出しごとに入力・出力、処理記録、手順ごとの結果・判定・コメント、証跡の参照 |
 
 ### システムクラス
 
@@ -76,7 +76,7 @@ Friendly の呼び出しは同期的なため、`ISystemFactory` と各処理は
 全文は [samples/PurchaseTests/SubmitNewRequest.cs](../samples/PurchaseTests/SubmitNewRequest.cs) にあります。
 
 ```csharp
-public sealed class SubmitNewRequest : Feature<PurchaseSystem, None, RequestOutput>
+public sealed class SubmitNewRequest : Feature<PurchaseSystem, None, RequestRef>
 {
     public override string Id => "F-01";
     public override string Title => "新規申請を提出する";
@@ -122,9 +122,9 @@ public sealed class SubmitNewRequest : Feature<PurchaseSystem, None, RequestOutp
         s.Step("メニューに戻る", "画面右上の「メニュー」を押す。") /* 略 */;
     }
 
-    protected override Outcome<PurchaseSystem, None, RequestOutput> Then() => new("申請番号 REQ-001 が発行される。",
+    protected override Outcome<PurchaseSystem, None, RequestRef> Then() => new("申請番号 REQ-001 が発行される。",
         (s, _) => [Expect.Equal("最新の申請番号", "REQ-001", s.Db.LatestNumber())],
-        (s, _) => new RequestOutput(s.Db.LatestNumber()!, Sample.Amount));
+        (s, _) => new RequestRef(s.Db.LatestNumber()!, Sample.Amount));
 
     protected override void Cleanup(Preparations<PurchaseSystem> p) => p.Run("申請と見積書を削除する", s => s.Db.Clear());
 }
@@ -134,9 +134,12 @@ public sealed class SubmitNewRequest : Feature<PurchaseSystem, None, RequestOutp
 - `Expect` は名前・期待値・実際の値の組を返します。この組がそのまま取得値として履歴に残り、不合格の理由（期待値と実際の差）になります。
 - 伴走モードでは、各手順の期待値の文言1件を判定対象にします。目視専用の観点は手順に追加しません（決定事項の4）。
 - `VerifyDatabase` には照合するテーブルと列（`TableSchema`。表示名を含む）と、実際の値・期待値を返す処理を渡します。期待行は C# で明示します（例は [付録](#付録db-照合の期待値)）。比較と差分の分類（値の相違・不足行・余分な行）は Core が行います。
-- 手順の入力（前の機能の出力）を使う `Do`・`Expect` は、業務の実装（フェーズ5）で追加します。
+- 手順の処理からは、`Input` プロパティで呼び出しの入力（前の機能の出力）を参照します。例：F-04 の `x => x.Inbox.Open(Input.Number)`。
+- 単独実行の入力は `StandaloneInput` で返し、事前処理で登録するデータと合わせます。F-04 は承認待ちの REQ-001 を、F-08 は承認済みの REQ-001 を DB 初期化で登録し、その番号を入力にします。
 
 ## B-01 の定義例
+
+全文は [samples/PurchaseTests/ApplyToApproval.cs](../samples/PurchaseTests/ApplyToApproval.cs) にあります。
 
 ```csharp
 public sealed class ApplyToApproval : Business<PurchaseSystem>
@@ -144,22 +147,27 @@ public sealed class ApplyToApproval : Business<PurchaseSystem>
     public override string Id => "B-01";
     public override string Title => "申請から承認まで";
     public override string[] Path => ["備品購入"];
+    public override string Goal => "申請者が備品の購入を申請し、承認者が決裁した結果を申請者が確認できること。";
+    public override string Given => "青木 遥が申請者メニューを開いている。申請後に38,500円の見積書を登録する。";
+    public override string Then => "申請番号 REQ-001 は承認済みになり、申請者は内容を変更できない。";
 
     protected override void Flow(Flow<PurchaseSystem> f)
     {
         var submitted = f.Call(new SubmitNewRequest(), Prepare.All, cleanup: false);
-        f.Prepare("見積金額を登録する", 38500m, (s, amount) => s.Db.RegisterQuote(submitted.Output.Number, amount));
+        f.Prepare("見積金額を登録する　38,500円", "F-01 の申請番号に見積書を紐づける。",
+            s => s.Db.RegisterQuote(submitted.Output.Number, Sample.Amount));
         var approved = f.Call(new ApproveRequest(), Prepare.AccountOnly, cleanup: false,
-            input: submitted.Then(o => new ApprovalInput(o.Number, 38500m)));
+            "F-01 の申請番号を引き継ぐ。期待金額 38,500円。", () => new RequestRef(submitted.Output.Number, Sample.Amount));
         f.Call(new InquireResult(), Prepare.AccountOnly, cleanup: true,
-            input: approved.Then(o => new InquiryInput(o.Number, o.Amount)));
+            "F-04 の申請番号を引き継ぐ。期待金額 38,500円。", () => approved.Output);
     }
 }
 ```
 
-- `f.Call` は呼び出しの参照を返します。`submitted.Then(...)` は F-01 の事後条件を満たした後に評価され、F-04 の入力になります。仕様書には「F-01 の申請番号を引き継ぐ」と表示します。
-- `Prepare.All`・`Prepare.AccountOnly` と `cleanup` は既定の実行設定です。Studio の「実行設定」で呼び出しごとに変更できます。
+- `f.Call` は呼び出しの参照を返します。`submitted.Output` は F-01 の事後条件を満たした後にだけ読めます。入力を作る処理（`() => ...`）と準備の処理は、その呼び出しの直前に評価します。仕様書には入力の説明文（「F-01 の申請番号を引き継ぐ。…」）を呼び出しの見出しに表示します。
+- `Prepare.All` は DB 初期化とアカウント切り替え、`Prepare.AccountOnly` はアカウント切り替えだけを行います。`cleanup` は呼び出しの後にデータを削除するかどうかです。Studio で呼び出しごとに変える機能はフェーズ6で実装します。
 - 業務の中では DB 照合を行いません。後続の画面（この例では F-08）で登録結果を確かめます。
+- 手順の番号は業務全体の通し番号（B-01 は1〜14）にします。
 
 ## 実行順序
 
@@ -173,23 +181,23 @@ public sealed class ApplyToApproval : Business<PurchaseSystem>
 | 4 | 手順 → 自動確認 →（伴走モードのみ）判定待ち | 自動・伴走 | 自動確認または判定が不合格なら記録して続行。操作自体ができない場合は停止 |
 | 5 | DB 照合（単独実行で、宣言した手順の直後のみ） | 自動・伴走 | 差分があれば判定にかかわらず不合格で停止 |
 | 6 | 事後条件の確認と出力の確定 | 自動 | 不合格で停止 |
-| 7 | 事後処理（設定で省略可） | なし | 実行エラーとして記録し、残りの後処理は続ける |
+| 7 | 事後処理（設定で省略可） | なし | 実行エラーで停止。その呼び出しの残りの事後処理と、以降の呼び出しの有効な事後処理は続ける |
 
 実行の結果は「合格」「不合格」「中断」「エラー」のいずれかです。アプリの起動や事前処理・事後処理ができなかった場合を「エラー」とし、テスト対象の不具合（不合格）と区別します。コマンドラインの終了コードは、合格が 0、不合格が 1、中断とエラーが 2 です。
 
-業務の準備（見積金額の登録など）は、指定した呼び出しの間で実行し、前の機能の出力が見つからなければ停止します。
+業務の準備（見積金額の登録など）は、次の呼び出しの事前処理より前に実行します。失敗したら実行エラーとして停止します。
 
 ### 失敗・中断時の後処理
 
-**決定**: 停止・中断したときは、それ以降の呼び出しのうち事後処理が有効なもの（既定では最後の呼び出しのデータ削除）を **1回だけ** 実行し、アプリを終了します。
+**決定**: 停止・中断したときは、実行中とそれ以降の呼び出しのうち事後処理が有効でまだ実行していないもの（B-01 の既定では最後の F-08 のデータ削除）を **1回だけ** 実行し、アプリを終了します。
 
 **理由**: 以前のモックは実行中の機能の事後処理だけを設定どおりに扱っていたため、B-01 が F-04 で止まると申請と見積書が残りました。テスト DB に前回のデータが残ると次の実行の前提条件が崩れます。モック（`mock/execution.js` の `cleanupRun`）とテストは変更済みです。
 
 ## 入出力の引き継ぎ
 
-- 機能は入力型と出力型を宣言します。F-01 は入力なし・出力 `RequestOutput(Number, Amount)`、F-04 は入力 `ApprovalInput(Number, ExpectedAmount)`・出力 `RequestOutput` です。
-- 出力は事後条件を満たしたときだけ確定します。前の機能の出力がない状態で後続を呼ぶと、前提条件で停止します。
-- 記録には各呼び出しの入力と出力を残し、処理記録の画面で確認できるようにします（モックの「処理記録」と同じ）。
+- 機能は入力型と出力型を宣言します。F-01 は入力なし・出力 `RequestRef(Number, Amount)`、F-04 は入力・出力とも `RequestRef`、F-08 は入力 `RequestRef`・出力なしです。
+- 出力は事後条件を満たしたときだけ確定します。事後条件を満たさなければその時点で実行を止めるため、後続の呼び出しは必ず前の出力を受け取ります。
+- 記録（`record.json` の `calls[].input`・`calls[].output`）には各呼び出しの入力と出力を残します。Studio での表示（モックの「処理記録」）はフェーズ6で実装します。
 
 ## 証跡
 
@@ -197,7 +205,7 @@ public sealed class ApplyToApproval : Business<PurchaseSystem>
 | --- | --- | --- |
 | 取得値・判定・コメント | 手順ごと | 常に残す |
 | 操作前後の画像 | 手順の開始時と自動確認の直後 | 失敗した呼び出しのものだけ |
-| 動画 | 実行全体を1本で録画し、呼び出しと手順の開始時刻を記録 | 失敗した呼び出しの開始から停止までを切り出して残す。全件合格なら削除 |
+| 動画 | 実行全体を1本で録画し、呼び出しと手順の開始時刻を記録 | 失敗した呼び出しの開始から終了（停止）までを `<機能ID>.webm` に切り出して残す。全件合格なら削除 |
 
 - 単独実行で失敗した場合は、そのシナリオの実行済み区間を残します。業務では失敗した呼び出し先の機能の区間だけを残します（B-01 の F-04 で失敗したら F-04 の区間だけ）。
 - 伴走モードの判定待ちの時間は動画から除きます。待機中は録画を一時停止し、再開時に続けて記録します。
