@@ -8,7 +8,7 @@ function openDialog(title, content, style = "") {
 function info() {
   const descriptions = sample.groups.filter(group => group.path.every((v, i) => scenario.path[i] === v));
   openDialog(scenario.id + "　" + scenario.title, `<div class="dialog-body spec-sheet">
-    <p>${sample.description}</p>
+    <p>${(run?.path ?? groupsFor(layout, scenario.id)).map(f => escapeText(f.name) + "　" + escapeText(f.value)).join(" ／ ")}</p>
     ${descriptions.map(group => `<h3>${group.path.at(-1)}</h3><p>${group.description}</p>`).join("")}
     <dl><dt>目的</dt><dd>${scenario.goal}</dd><dt>前提</dt><dd>${scenario.given}</dd>
     <dt>終了時</dt><dd>${scenario.outcome}</dd></dl>
@@ -22,8 +22,8 @@ function help() {
     <p>備品購入申請を題材にした、テスト仕様書の操作モックです。実際の申請や決裁は行いません。</p>
     <h3>${icon("book")}仕様を読む</h3>
     <p>機能シナリオでは、メニューから対象画面を開き、最後にメニューへ戻る操作も確認します。テスト手順は番号、操作、期待値、結果の順に並びます。行を押すと操作前後の画像や動画が切り替わります。「仕様の詳細」では前提から終了時の状態まで読めます。</p>
-    <h3>${icon("route")}実行構成を確認する</h3>
-    <p>「実行構成」で、呼び出すシナリオや合間のDB処理、引き継ぐ申請番号と金額を確認できます。単独実行ではDBを初期化し、利用者を切り替えてからメニューを開きます。業務の「事前・事後処理を設定」では呼び出しごとに事前準備と事後処理を選びます。DB初期化を省略すると申請と見積書が、切り替えを省略すると現在の利用者が引き継がれます。外部のDBには接続しません。</p>
+    <h3>${icon("route")}実行設定を確認する</h3>
+    <p>「実行設定」で、呼び出すシナリオや合間のDB処理、引き継ぐ申請番号と金額を確認できます。単独実行ではDBを初期化し、利用者を切り替えてからメニューを開きます。業務の「実行設定」では呼び出しごとに事前準備と事後処理を選びます。DB初期化を省略すると申請と見積書が、切り替えを省略すると現在の利用者が引き継がれます。外部のDBには接続しません。</p>
     <p>前提条件と事後条件は呼び出し先でも確認します。条件が満たされない場合は後続に進まず、終了時の処理を行います。実行後は「処理記録」で結果を確認できます。</p>
     <h3>${icon("database")}登録結果を確認する</h3>
     <p>機能を単独で実行すると、登録直後に購入申請、処理履歴、通知履歴を自動照合します。手順表の「比較例を見る」で「一致例」「差分例」を選び、実行して試せます。差分は値が異なる列ごとに1件、過不足は行ごとに1件です。伴走モードでは照合結果を表示して停止します。差分がある場合、目視判定にかかわらずテストは不合格となり、残りの手順を実行せずに後片付けを行います。</p>
@@ -145,7 +145,7 @@ function config() {
       levels, paths: Object.fromEntries(scenarios.map(s => [s.id, draft.paths[s.id].map(value => value.trim())]))
     };
     localStorage.setItem(stateKey, JSON.stringify(layout));
-    collapsed.clear();
+    folderState.clear();
     $("#search").value = "";
     renderTree();
     renderHeading();
@@ -170,8 +170,6 @@ function editColumns(action, i) {
 function showWorkspace() {
   $("#history").hidden = true;
   $("#workspace").hidden = false;
-  $("#historyTab").removeAttribute("aria-current");
-  $("#specTab").setAttribute("aria-current", "page");
 }
 
 function historyPage() {
@@ -188,15 +186,14 @@ function historyPage() {
     const target = scenarios.find(s => s.id === record.scenario);
     return `<button class="run-row" data-run="${i}">
       <span><strong class="badge ${info.status}">${statusText[info.status]}</strong></span>
-      <span><small>${record.scenario}${record.sampleRecord ? "　サンプル" : ""}</small>${escapeText(record.title)}${issue ? `<span class="history-issue">${escapeText(issue.title)}</span>` : ""}<small>${record.mediaOwners.length ? "画像・動画　" + record.mediaOwners.join("、") : "画像・動画なし"}</small></span><span>${dateText(record.started)}</span>
+      <span><small>${record.scenario}${record.sampleRecord ? "　サンプル" : ""}</small>${escapeText(record.title)}${issue ? `<span class="history-issue">${escapeText(issue.title)}</span>` : ""}<small>${record.mediaOwners.length ? icon("film", 14) + " " + record.mediaOwners.join("、") : ""}</small></span><span>${dateText(record.started)}</span>
       <span>${modeLabel[record.mode]}</span><span>${info.auto} / ${testCount(target)}${record.database ? `<small>DB　${record.database.differences.length ? "差分 " + record.database.differences.length + "件" : "一致"}</small>` : ""}</span>
       <span>${record.mode === "guided" ? verdictSummary(info, target) : ""}</span>${icon("right", 15)}
     </button>`;
   }).join("");
   $("#history").innerHTML = `<div class="history-inner">
     <div class="history-title"><h1>実行履歴</h1><span class="count">${runs.length}</span>
-      <div class="spacer"></div>${button("spec", "テスト仕様書へ", "back")}</div>
-    <p>判定とコメントは全件保存します。画像と動画はエラーが発生したシナリオだけに残ります。</p>
+    </div>
     ${rowsOrEmpty(items)}</div>`;
 }
 
@@ -204,7 +201,7 @@ function rowsOrEmpty(rows) {
   if (!rows) return `<div class="empty-history">${icon("history", 32)}<h2>まだ実行履歴はありません</h2>
     <p>テストを実行すると、結果がこのブラウザーに保存されます。</p>${button("spec", "仕様書を開く", "book", "primary")}</div>`;
   return `<div class="records"><div class="run-row"><span>結果</span><span>シナリオ</span><span>開始日時</span><span>実行モード</span>
-    <span>自動確認</span><span>${runs.some(r => r.mode === "guided") ? "目視判定・内訳" : ""}</span></div>${rows}</div>`;
+    <span>自動確認</span><span>${runs.some(r => r.mode === "guided") ? "目視判定" : ""}</span></div>${rows}</div>`;
 }
 
 function saveRun() {
@@ -307,8 +304,7 @@ document.addEventListener("click", event => {
   }
   if (data.folder) {
     if (!$("#search").value.trim()) {
-      if (collapsed.has(data.folder)) collapsed.delete(data.folder);
-      else collapsed.add(data.folder);
+      folderState.set(data.folder, target.getAttribute("aria-expanded") !== "true");
       renderTree();
       $(`[data-folder="${data.folder}"]`).focus();
     }
@@ -330,7 +326,6 @@ $("#actions").onchange = event => {
     mode = event.target.value;
     renderHeading();
     renderSteps(true);
-    renderContext();
     $("#mode").focus();
   }
 };

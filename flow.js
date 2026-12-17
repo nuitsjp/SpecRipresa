@@ -51,16 +51,11 @@ function preparationWarnings(calls, settings) {
   return messages.map(message => `<p class="flow-tip warn">${message}</p>`).join("");
 }
 
-function preparationLabel(part, settings) {
-  const role = expectedScreen(scenario, part, "pre").role;
-  return `${settings.initialize[part.id] ? "DB初期化" : "DB引き継ぎ"}　${settings.account[part.id] ? accountName(role) + "に切替" : "利用者を維持"}`;
-}
-
 function openFlow(selected) {
   movie.pause();
   let settings = structuredClone(flowSettings());
   const readonly = Boolean(run);
-  const title = (readonly ? "処理記録" : "実行構成") + "　" + scenario.id + "　" + scenario.title;
+  const title = (readonly ? "処理記録" : "実行設定") + "　" + scenario.id + "　" + scenario.title;
   const items = scenario.parts.map(part => {
     const label = part.kind === "call" ? part.owner : part.kind === "db" ? "準備" : "";
     const status = partStatus(part);
@@ -148,8 +143,7 @@ function openFlow(selected) {
     localStorage.setItem(settingsKey, JSON.stringify(savedSettings));
     modal.close();
     renderSteps(true);
-    renderContext();
-    notify("実行構成を保存しました");
+    notify("実行設定を保存しました");
   };
 }
 
@@ -177,30 +171,13 @@ function partBadge(status) {
 }
 
 function renderFlow() {
+  const button = $("#flowBar");
+  button.hidden = busy();
+  if (busy()) return;
   const current = view === "database" ? verificationPart().id : stepPart(scenario, index + 1);
-  const hasCalls = scenario.parts.some(p => p.kind === "call");
-  const parts = scenario.parts.filter(p => !hasCalls || !["pre", "post", "db"].includes(p.kind));
-  const nodes = parts.map(p => {
-    const status = partStatus(p);
-    const label = p.kind === "call" ? `<b>${p.owner}</b>` : icon(flowIcons[p.kind], 15);
-    const text = p.kind === "verify" ? "DB照合" : partTitle(p);
-    let short = "";
-    if (p.kind === "call") short = scenarioById(p.owner).short;
-    if (p.kind === "ui") short = hasCalls ? stepOf(scenario, p.first - 1).short : "手順 " + p.first;
-    const mark = status === "ok" ? icon("tick", 13) : status === "ng" ? icon("close", 13) : "";
-    const action = p.kind === "verify" && (!run || run.database) ? 'data-action="database"' : `data-part="${p.id}"`;
-    return `<button class="route-node ${p.kind} ${status}" ${action} ${current === p.id ? 'aria-current="step"' : ""}
-      title="${partTitle(p)}${status ? "　" + flowLabels[status] : ""}">${label}${short ? `<span class="route-full">${text}</span><span class="route-short">${short}</span>` : `<span>${text}</span>`}${mark}</button>`;
-  }).join(icon("right", 13));
-  const selected = run?.failure?.part ?? (run && hasCalls ? current : 0);
-  const bar = $("#flowBar");
-  bar.inert = busy();
-  bar.innerHTML = `<button class="flow-title" data-part="${selected}">${icon("route", 16)}${run ? "処理記録" : "実行構成"}</button>
-    <div class="flow-route">${nodes}</div>
-    <button class="flow-link" data-part="${selected}">${run ? "詳細" : hasCalls ? "事前・事後処理を設定" : "設定"}${icon(run ? "right" : "tune", 15)}</button>`;
-  const route = bar.querySelector(".flow-route");
-  const active = route.querySelector('[aria-current="step"]');
-  if (active) route.scrollLeft = active.offsetLeft - (route.clientWidth - active.offsetWidth) / 2;
+  button.dataset.part = run ? run.failure?.part ?? current : 0;
+  button.title = run ? "処理記録" : "実行設定・事前準備と事後処理";
+  button.innerHTML = run ? icon("history") + "処理記録" : icon("tune") + "実行設定";
 }
 
 function flowFacts(entries) {

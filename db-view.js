@@ -18,19 +18,18 @@ function verificationRow(after, detail) {
   const disabled = busy() || (run && !comparison);
   const check = comparison?.checks?.[0];
   const asking = !detail && selected && phase === "waiting";
-  const state = !comparison ? partBadge("idle") : asking ? '<span class="state pending">目視待ち</span>' :
+  const state = !comparison || asking ? "" :
     count || check?.verdict === "ng" ? partBadge("ng") : check && !check.verdict ? partBadge("stopped") :
     '<span class="procedure-status ok">合格</span>';
   return `<tbody class="verification-row${selected ? " selected" : ""}"><tr>
     <th scope="row" class="step-number">${icon("database", 17)}<span class="sr-only">DB</span></th>
     <th scope="row" class="operation">
       ${detail ? title : `<button class="step-title" data-action="database" ${disabled ? "disabled" : ""} ${selected ? 'aria-current="step"' : ""}>${title}${icon("right", 14)}</button>`}
-      <p>購入申請・処理履歴・<wbr>通知履歴</p>
     </th>
     <td ${asking ? 'id="check-label-db"' : ""}>${databaseExpectation}</td>
     <td>${state}${comparison ? `<p>${count ? "差分 " + count + "件" : "全件一致"}</p>` : ""}
     ${asking ? checkChoices("db") : check ? `<p>目視　${verdictName[check.verdict] ?? "未判定"}</p>` : ""}
-    ${!detail && !disabled ? `<button class="values-link" data-action="database">${run ? "照合結果" : databaseExample === "diff" ? "差分例" : "比較例を見る"}${icon("right", 12)}</button>` : ""}</td>
+    ${!detail && !disabled && !selected && !run ? `<button class="values-link" data-action="database">${databaseExample === "diff" ? "差分例" : "比較例を見る"}${icon("right", 12)}</button>` : ""}</td>
   </tr>
   ${comparison?.comment && (detail || selected) ? `<tr class="comment-row"><td colspan="4">判定コメント　${escapeText(comparison.comment)}</td></tr>` : ""}
   </tbody>`;
@@ -147,13 +146,13 @@ function renderDatabase() {
   panel.innerHTML = `<div class="panel-heading">
     <h2>${icon("database", 18)}${run ? "DB照合結果" : "DB照合プレビュー"}</h2>
     <div class="spacer"></div>
-    ${busy() ? '<span class="state pending">目視待ち</span>' : button("screen", "画面に戻る", "monitor", "quiet")}
+    ${busy() ? "" : button("screen", "画面に戻る", "monitor", "quiet")}
     ${iconButton("expand", "expand", enlarged ? "元の大きさに戻す" : "画面を拡大")}
   </div>
   <div class="db-summary">
     <div class="db-source">
       <strong>${escapeText(data.number)}</strong><span>${scenario.verification.action}後</span>
-      ${run ? `<small>サンプル・${databaseExample === "diff" ? "差分あり" : "一致"}</small>` :
+      ${run ? "" :
         `<div class="switch" role="group" aria-label="テスト用のDBデータ">
           <button data-example="match" aria-pressed="${databaseExample === "match"}">一致例</button>
           <button data-example="diff" aria-pressed="${databaseExample === "diff"}">差分例</button>
@@ -169,10 +168,8 @@ function renderDatabase() {
     </div>
   </div>
   <div class="db-scroll" tabindex="0" aria-label="行と列の照合結果">${details || '<p class="no-diff">このテーブルに差分はありません。</p>'}</div>
-  <footer>${total && (tableFilter !== "all" || !differencesOnly)
-    ? '<button id="showAllDiff">' + icon("back", 14) + '差分一覧に戻る</button>'
-    : run ? "実行時の比較データです。行の過不足は1行につき差分1件です。" :
-    "実行前の比較例です。選んだデータでテストを実行します。"}</footer>`;
+  ${total && (tableFilter !== "all" || !differencesOnly)
+    ? '<footer><button id="showAllDiff">' + icon("back", 14) + '差分一覧に戻る</button></footer>' : ""}`;
   const back = $("#showAllDiff");
   if (back) back.onclick = () => {
     tableFilter = "all";

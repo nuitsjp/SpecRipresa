@@ -1,23 +1,9 @@
 /* 画面操作の番号とは独立した、呼び出しと処理の順序 */
-.scenario-top { padding-block:15px; }
-#flowBar,.flow-route { display:flex; align-items:center; min-width:0; }
-#flowBar { margin-top:12px; gap:12px; font-size:12.5px; color:var(--sub); container-type:inline-size; }
-#flowBar button { white-space:nowrap; flex:none; }
-.flow-title { color:var(--body); font-weight:650; gap:6px; }
-.flow-link { font-weight:600; color:var(--blue); gap:6px; margin-left:auto; }
-.flow-route { position:relative; overflow:auto; scrollbar-width:thin; gap:3px; }
-.flow-route > svg { color:#94a4be; }
-.route-node { border:1px solid transparent; padding:5px 7px; gap:6px; border-radius:7px; }
-.route-short { display:none; }
-.route-node.call { background:white; color:var(--body); border-color:#dce4ef; }
-.route-node b,.flow-list b { font:600 12px/1.5 "Segoe UI",sans-serif; color:var(--blue); }
-.route-node.db,.flow-list .db i,.flow-list .db b { color:var(--teal); }
-.route-node[aria-current=step],.route-node:hover { color:var(--blue-dark); border-color:#c6d5fb; background:#e9efff; }
-.route-node.ok > svg:last-child { color:var(--teal); }
-.route-node.ng,.run-banner .flow-error { color:#ad2038; margin-left:0; }
-.route-node.ng { background:#fff0f0; border-color:#f5c9cd; }
-.route-node.skip { text-decoration:line-through; }
-.run-banner .flow-error:hover,.flow-link:hover,.flow-title:hover,.node-actions button:hover { text-decoration:underline; }
+.flow-link { gap:5px; white-space:nowrap; }
+.flow-list b { font:600 12px/1.5 "Segoe UI",sans-serif; color:var(--blue); }
+.flow-list .db i,.flow-list .db b { color:var(--teal); }
+.run-banner .flow-error { color:#ad2038; margin-left:0; }
+.run-banner .flow-error:hover,.flow-link:hover,.node-actions button:hover { text-decoration:underline; }
 .procedure-status { display:inline-flex; align-items:center; color:var(--sub); flex:none; background:#eaf0f7; padding:1px 7px; font-size:11.5px; border-radius:5px; font-weight:550; white-space:nowrap; }
 .procedure-status.ok { color:#036e53; background:#ddf5ea; }
 .procedure-status.ng { color:#ad2038; background:#fde7eb; }
@@ -31,7 +17,7 @@ dialog.flow-dialog { width:min(948px,95vw); }
 .flow-list button { width:100%; padding:10px; min-height:49px; position:relative; gap:10px; justify-content:flex-start; border-radius:8px; font-size:13px; font-weight:550; text-align:left; color:var(--body); }
 .flow-list button:not(:last-child)::after { content:""; position:absolute; left:23px; height:22px; top:calc(50% + 14px); width:1px; background:#cad4e4; }
 .flow-list button:hover { background:#eff3fa; }
-.flow-list button:focus-visible,.flow-route button:focus-visible { outline-offset:-2px; }
+.flow-list button:focus-visible { outline-offset:-2px; }
 .flow-list button[aria-current=step] { color:var(--blue-dark); background:#e6eeff; }
 .flow-list i { flex:none; display:grid; place-items:center; width:27px; height:27px; background:white; border:1px solid #d8e0ee; border-radius:8px; color:#657e9e; }
 .flow-list button[aria-current=step] i { background:var(--blue); color:white; border-color:transparent; }
@@ -54,17 +40,18 @@ dialog.flow-dialog { width:min(948px,95vw); }
 .setting-field :focus { border-color:#708eeb; box-shadow:0 0 0 3px #3155d91a; }
 .node-actions { display:flex; gap:20px; flex-wrap:wrap; margin-top:18px; color:var(--blue); font-size:13px; }
 .node-actions button { gap:5px; }
-.feature-heading .prep-summary { margin-left:auto; color:#2452ab; font-size:12px; font-weight:500; gap:5px; }
-.prep-summary:enabled:hover { text-decoration:underline; }
-.feature-heading .prep-summary:disabled { opacity:1; }
-.prep-tag { display:inline-block; margin-bottom:3px; border-radius:4px; background:#edf2fc; color:#3d5e96; padding:1px 6px; font-size:11px; }
+.feature-heading .prep-summary { margin-left:auto; width:25px; height:25px; color:#456099; }
 .procedure .lifecycle { background:#f5f8fc; color:var(--sub); font-size:12px; }
 .procedure .lifecycle th { font-weight:500; }
 .procedure .lifecycle :is(th,td) { padding-block:5px; vertical-align:middle; }
 .lifecycle button { display:inline; font:inherit; color:inherit; }
 .lifecycle button:enabled:hover { text-decoration:underline; }
 .lifecycle .current-prep { background:#e2edff; color:var(--blue); }
-.lifecycle .prep-tag { margin:0 7px 0 0; }
+.procedure .lifecycle .phase-label { text-align:center; padding-inline:0; }
+.setup-state { display:inline-flex; align-items:center; gap:4px; vertical-align:middle; }
+.setup-state.ok { color:var(--teal); }
+.setup-state.ng { color:#ad2038; }
+.setup-state.auto { color:#5876ad; }
 .prep-grid { border:1px solid var(--line); border-radius:9px; margin:15px 0 10px; overflow:hidden; }
 .prep-line { display:grid; grid-template-columns:1.28fr .9fr 1.1fr .9fr; align-items:stretch; }
 .prep-line + .prep-line { border-top:1px solid var(--line); }
@@ -94,30 +81,6 @@ dialog.flow-dialog { width:min(948px,95vw); }
 .event-row div { display:flex; align-items:center; gap:10px; margin-bottom:3px; }
 .event-row time { color:var(--sub); margin-left:auto; font-variant-numeric:tabular-nums; }
 .event-row.ng p { color:#ad2038; font-weight:600; }
-@container (max-width:1380px) {
-  .flow-route { gap:0; }
-  .route-node { gap:4px; padding-inline:5px; }
-  .route-node .route-full { display:none; }
-  .route-node .route-short { display:inline; }
-}
-@container (max-width:1550px) {
-  :where(#workspace:not([data-phase=read])) .route-node .route-full { display:none; }
-  :where(#workspace:not([data-phase=read])) .route-node .route-short { display:inline; }
-}
-@container (max-width:995px) {
-  .route-node.call span { display:none; }
-}
-@container (max-width:930px) {
-  .route-node > svg:first-child { display:none; }
-}
-@media (max-width:1579px) {
-  #flowBar { gap:7px; font-size:12px; }
-}
-@media (max-height:830px) {
-  .scenario-top { padding-block:9px; }
-  #flowBar { margin-top:6px; }
-  .route-node { padding-block:4px; }
-}
 @media (max-width:820px) {
   .flow-body { grid-template-columns:100%; grid-template-rows:auto minmax(0,1fr); height:68dvh; }
   .flow-list { display:flex; gap:3px; border:0; border-bottom:1px solid var(--line); padding:7px; }
@@ -128,8 +91,6 @@ dialog.flow-dialog { width:min(948px,95vw); }
   .flow-facts { padding:11px; gap:7px 12px; }
   #flowForm .dialog-actions { gap:4px; }
   #flowForm .dialog-actions button { font-size:12px; padding-inline:7px; }
-  #flowBar { flex-wrap:wrap; }
-  #flowBar .flow-route { order:3; width:100%; }
 }
 @media (max-width:560px) {
   .node-actions { gap:9px; }

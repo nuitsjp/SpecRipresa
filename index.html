@@ -5,22 +5,22 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>SpecRipresa ｜ 備品購入申請</title>
   <link rel="icon" href="mark.svg">
-  <link rel="stylesheet" href="studio.css?v=review3">
-  <link rel="stylesheet" href="flow.css?v=review3">
-  <link rel="stylesheet" href="database.css?v=review3">
-  <script defer src="specification.js?v=review3"></script>
+  <link rel="stylesheet" href="studio.css?v=simple1">
+  <link rel="stylesheet" href="flow.css?v=simple1">
+  <link rel="stylesheet" href="database.css?v=simple1">
+  <script defer src="specification.js?v=simple1"></script>
   <script defer src="media/observations.js"></script>
-  <script defer src="navigation.js?v=review3"></script>
-  <script defer src="composition.js?v=review3"></script>
-  <script defer src="icons.js?v=review3"></script>
-  <script defer src="model.js?v=review3"></script>
-  <script defer src="database.js?v=review3"></script>
-  <script defer src="execution.js?v=review3"></script>
-  <script defer src="sample-run.js?v=review3"></script>
-  <script defer src="studio.js?v=review3"></script>
-  <script defer src="flow.js?v=review3"></script>
-  <script defer src="db-view.js?v=review3"></script>
-  <script defer src="commands.js?v=review3"></script>
+  <script defer src="navigation.js?v=simple1"></script>
+  <script defer src="composition.js?v=simple1"></script>
+  <script defer src="icons.js?v=simple1"></script>
+  <script defer src="model.js?v=simple1"></script>
+  <script defer src="database.js?v=simple1"></script>
+  <script defer src="execution.js?v=simple1"></script>
+  <script defer src="sample-run.js?v=simple1"></script>
+  <script defer src="studio.js?v=simple1"></script>
+  <script defer src="flow.js?v=simple1"></script>
+  <script defer src="db-view.js?v=simple1"></script>
+  <script defer src="commands.js?v=simple1"></script>
 </head>
 <body>
   <header class="appbar">
@@ -39,7 +39,7 @@
         <button class="icon" data-action="hide" title="一覧を閉じる" aria-label="一覧を閉じる"><i data-icon="panel"></i></button>
       </div>
       <label class="search"><i data-icon="search"></i>
-        <input type="search" id="search" aria-label="シナリオを検索" placeholder="シナリオを検索" autocomplete="off">
+        <input type="search" id="search" aria-label="シナリオを検索" placeholder="検索" autocomplete="off">
         <kbd>/</kbd>
       </label>
       <div id="tree"></div>
@@ -47,24 +47,24 @@
     </aside>
     <section class="studio" aria-label="シナリオ詳細">
       <div class="scenario-top">
-        <div class="trail">
-          <button class="icon show-catalog" data-action="show" aria-label="一覧を開く" title="一覧を開く"><i data-icon="panel"></i></button>
-          <div id="breadcrumbs"></div>
-        </div>
         <div class="headline">
-          <h1 id="title"></h1>
+          <div class="title-line">
+            <button class="icon show-catalog" data-action="show" aria-label="一覧を開く" title="一覧を開く"><i data-icon="panel"></i></button>
+            <span class="id" id="scenarioId"></span>
+            <h1 id="title"></h1>
+            <button class="icon" data-action="detail" id="details" title="仕様の詳細" aria-label="仕様の詳細"><i data-icon="info"></i></button>
+          </div>
+          <div id="result"></div>
           <div id="actions"></div>
         </div>
-        <div class="scenario-note"><span id="goal"></span><button data-action="detail" id="details">仕様の詳細<i data-icon="right"></i></button></div>
-        <div id="flowBar" aria-label="実行構成"></div>
-        <div id="result"></div>
       </div>
       <div class="panes">
         <section class="steps panel" aria-labelledby="stepsTitle">
           <div class="panel-heading">
             <h2 id="stepsTitle"><i data-icon="list"></i>テスト手順</h2>
             <span id="stepCount"></span>
-            <button data-action="groups" class="quiet" id="editGroups"><i data-icon="layers"></i>グループ編集</button>
+            <button data-action="groups" class="icon" id="editGroups" aria-label="グループ編集" title="グループ編集"><i data-icon="layers"></i></button>
+            <button id="flowBar" class="quiet flow-link"></button>
           </div>
           <div id="steps"></div>
           <div id="decision"></div>
@@ -105,7 +105,6 @@
               <button class="icon" data-action="expand" aria-label="画面を拡大" title="画面を拡大"><i data-icon="expand"></i></button>
             </div>
           </div>
-          <div id="context"></div>
           <section id="database" aria-label="DB照合" hidden></section>
         </section>
       </div>
