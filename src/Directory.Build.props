@@ -5,6 +5,7 @@
     <Version>0.1.0</Version>
     <Authors>SpecRipresa contributors</Authors>
     <RepositoryUrl>https://github.com/nuitsjp/SpecRipresa</RepositoryUrl>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/nuitsjp/SpecRipresa</PackageProjectUrl>
     <PackageOutputPath>$(MSBuildThisFileDirectory)..\artifacts\packages</PackageOutputPath>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>

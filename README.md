@@ -271,3 +271,7 @@ GitHub Pages は `gh-pages` ブランチのルートから配信します。`mai
 ```powershell
 git subtree push --prefix=mock origin gh-pages
 ```
+
+## ライセンス
+
+[MIT License](LICENSE)
