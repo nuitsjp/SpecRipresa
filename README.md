@@ -163,7 +163,7 @@ Studio で変えた設定は、テストプロジェクトのフォルダーの 
 | [src/SpecRipresa.Capture](src/SpecRipresa.Capture) | Windows Graphics Capture による録画と画像の保存。FFmpeg で動画を書き出す |
 | [src/SpecRipresa.Studio](src/SpecRipresa.Studio) | ローカル Web サーバーとブラウザー UI、コマンドライン |
 | [samples/PurchaseTests](samples/PurchaseTests) | 備品購入申請のシステムクラス（画面操作と DB 操作）と全10シナリオの定義 |
-| [samples/CounterTests](samples/CounterTests) | パッケージから SpecRipresa を使う例。[samples/CounterApp](samples/CounterApp) を操作する C-01 の定義 |
+| [samples/CounterTests](samples/CounterTests) | パッケージから SpecRipresa を使う例。[samples/CounterApp](samples/CounterApp) を操作する C-01（確認ダイアログを含む）の定義 |
 
 録画と伴走モードについて確認できていない点は [#3](https://github.com/nuitsjp/SpecRipresa/issues/3)〜[#6](https://github.com/nuitsjp/SpecRipresa/issues/6) にあります。
 
@@ -190,14 +190,16 @@ dotnet run --project samples/CounterTests -c Release -- run C-01  # 自動モー
 
 実行には PATH 上の FFmpeg と、画面を取得できる Windows のデスクトップが必要です。リモートデスクトップを切断したセッションでは録画できず、「ウィンドウの画面を取得できません。」というエラーで終了します。
 
-録画するのは、`ISystemFactory.Record` に渡したウィンドウ（サンプルではアプリのメインウィンドウ）だけです。
+録画の範囲は、`ISystemFactory.Record` に渡したウィンドウ（サンプルではアプリのメインウィンドウ）です。
 
-- ほかのウィンドウに隠れていても、対象のウィンドウの内容を録画します。
+- 同じプロセスで開いたダイアログや子ウィンドウも録画し、画面上の位置と重なり順のとおりにメインウィンドウの画面へ重ねます。メインウィンドウからはみ出した部分は映りません。ウィンドウが開いたかどうかは 0.1 秒ごとと各手順の操作の後に調べます。C-01 では「リセット」で開く確認ダイアログが手順 3 の画像と動画に映ります。
+- ほかのアプリのウィンドウは映りません。ほかのウィンドウに隠れていても、対象のウィンドウの内容を録画します。
 - 対象のウィンドウが最小化されていると画面が届かないため、各手順の操作の前に元の大きさに戻します。
 - 実行中にウィンドウの大きさが変わると、動画は録画開始時の大きさの枠に縮小して収め（小さくなった場合はそのまま中央に置き）、余白を黒にします。操作前後の画像は、その時点のウィンドウの大きさで保存します。
-- ダイアログなど、別のウィンドウとして開く画面は録画に映りません。
 
 ![CounterTests の Studio。C-01 の手順と、回数を増やす手順のグループが表示される](docs/counter.png)
+
+![C-01 の手順 3 の操作後の画像。カウンターの画面に確認ダイアログが重なって映っている](docs/counter-dialog.png)
 
 ## モックで再現できる範囲と実装が必要な機能
 

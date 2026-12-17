@@ -1,4 +1,5 @@
 using System.IO;
+using Codeer.Friendly;
 using Codeer.Friendly.Dynamic;
 using RM.Friendly.WPFStandardControls;
 using SpecRipresa;
@@ -13,9 +14,27 @@ public sealed class CounterSystem(FriendlyApp app)
     internal FriendlyApp App => app;
     private dynamic Window => app.App.Type("System.Windows.Application").Current.MainWindow;
 
+    private dynamic Dialog => app.App.Type("CounterApp.ConfirmWindow").Current;
+
     public string Count => (string)Window.Count.Text;
     public void Increment() => new WPFButtonBase(Window.Increment).EmulateClick();
-    public void Reset() => new WPFButtonBase(Window.Reset).EmulateClick();
+
+    /// <summary>確認ダイアログが開いているか。</summary>
+    public bool Confirming => !((AppVar)Dialog).IsNull;
+
+    /// <summary>「リセット」を押し、確認ダイアログが開くまで待つ。ダイアログはモーダルのため、押す操作は非同期にする。</summary>
+    public void Reset()
+    {
+        new WPFButtonBase(Window.Reset).EmulateClick(new Async());
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (!Confirming)
+        {
+            if (watch.ElapsedMilliseconds > 5000) throw new InvalidOperationException("確認ダイアログが開きませんでした。");
+            Thread.Sleep(50);
+        }
+    }
+
+    public void ConfirmReset() => new WPFButtonBase(Dialog.Ok).EmulateClick();
 }
 
 public sealed class CounterSystemFactory : ISystemFactory<CounterSystem>
