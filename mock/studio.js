@@ -193,6 +193,12 @@ function stepTable(detail = false) {
     }).join("") : "";
     const group = groups.find(g => g.first <= i + 1 && i + 1 <= g.last);
     const groupId = (detail ? "detail-" : "") + "group-" + group?.first;
+    const part = scenario.parts[stepPart(scenario, i + 1)];
+    const feature = part.kind === "call" && scenarioById(part.owner);
+    const featureHeading = feature && part.first === i + 1 ? `<tbody class="feature-heading"><tr>
+      <th colspan="4"><div>${icon("folder", 16)}<span>${escapeText(feature.path.at(-1))}</span>
+        ${icon("right", 13)}<small>${feature.id}</small>${escapeText(feature.title)}</div></th>
+    </tr></tbody>` : "";
     const groupHeading = group?.first === i + 1 ? `<tbody class="step-group"><tr>
       <th colspan="4"><div>${icon("layers", 16)}<span id="${groupId}">${escapeText(group.name)}</span>
         <small>手順 ${group.first}${group.last === group.first ? "" : "〜" + group.last}</small></div></th>
@@ -201,7 +207,7 @@ function stepTable(detail = false) {
     const heading = detail
       ? `<div class="step-title">${step.title}</div>`
       : `<button class="step-title" data-step="${i}" ${busy() ? "disabled" : ""} ${selected ? 'aria-current="step"' : ""}>${step.title}</button>`;
-    return `${databaseRows(i, detail)}${groupHeading}<tbody class="step${selected && !detail ? " selected" : ""}" ${group ? `aria-labelledby="${groupId}"` : ""}>
+    return `${databaseRows(i, detail)}${featureHeading}${groupHeading}<tbody class="step${feature ? " feature-step" : ""}${selected && !detail ? " selected" : ""}" ${group ? `aria-labelledby="${groupId}"` : ""}>
       <tr>
         <th scope="rowgroup" class="step-number" rowspan="${span}"><span class="num">${i + 1}</span></th>
         <th scope="rowgroup" class="operation" rowspan="${span}">
@@ -232,8 +238,8 @@ function renderSteps(scroll = false) {
   if (scroll) {
     const selected = area.querySelector(".selected");
     const head = area.querySelector("thead").offsetHeight;
-    const previous = selected.previousElementSibling;
-    const start = previous.classList.contains("step-group") ? previous : selected;
+    let start = selected;
+    while (start.previousElementSibling.matches(".step-group,.feature-heading")) start = start.previousElementSibling;
     const top = start.getBoundingClientRect().top - area.getBoundingClientRect().top;
     const bottom = selected.getBoundingClientRect().bottom - area.getBoundingClientRect().top;
     if (top < head || bottom > area.clientHeight) area.scrollTop += top - head;
