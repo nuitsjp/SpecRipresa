@@ -41,8 +41,27 @@
     result.action = "「自分の申請」から「REQ-001」を選び、決裁結果を確認する。";
     delete result.script;
   }
-  byId("B-01").flow.splice(-1, 0, "checkMine");
-  byId("B-02").flow.splice(-1, 0, "checkRevised");
+  const path = ["備品購入", "申請状況照会"];
+  globalThis.specification.groups.push({ path, description: "申請者が自分の申請一覧と詳細で承認結果を確認します。" });
+  scenarios.push({
+    id: "F-08", short: "結果照会", path, title: "申請者が承認結果を照会する",
+    goal: "承認された申請を一覧から開き、申請番号と決裁金額が正しく、内容を編集できないことを確かめる。",
+    given: "森 健太が承認した申請を、青木 遥が自分のアカウントで照会できる。",
+    outcome: "同じ申請番号の詳細に承認済みの金額が表示され、申請内容は読み取り専用になる。",
+    setup: { view: "approved" }, inputs: { number: "REQ-001", amount: "38500" },
+    compareRequest: true,
+    flow: [
+      { byAmount: { 38500: "checkMine", 35800: "checkRevised" } },
+      { byAmount: { 38500: "confirm", 35800: "finish" } }
+    ]
+  });
+  for (const [id, amount] of [["B-01", "38500"], ["B-02", "35800"]]) {
+    byId(id).flow.splice(-1, 1, { call: "F-08", source: "F-04", amount });
+  }
+  for (const key of ["confirm", "finish"]) {
+    steps[key].title = "承認結果の詳細を確認する";
+    steps[key].expected = "REQ-001 が承認済みで、" + (key === "confirm" ? "38,500円" : "35,800円") + "の申請内容が読み取り専用で表示される。";
+  }
   for (const id of ["F-04", "F-05", "F-06"]) {
     const s = byId(id);
     s.setup.view = "inbox";
@@ -57,10 +76,11 @@
   delete steps.readComment.script;
   // 伴走モードでは、各行の期待値がそのまま判定対象になる。
   for (const step of Object.values(steps)) step.checks = [step.expected];
-  for (const scenario of scenarios) {
-    for (const item of scenario.flow) {
-      if (item.db) item.checks = ["申請番号と登録した見積金額が期待値に一致する。"];
-    }
-  }
+  // 単独実行で登録を確認する位置。業務に組み込むときは後続の画面で確認する。
+  for (const [id, key, action] of [
+    ["F-01", "submit", "申請"], ["F-02", "submit", "申請"], ["F-03", "submitMinimum", "申請"],
+    ["F-04", "approve", "承認"], ["F-05", "sendBack", "差し戻し"],
+    ["F-06", "fixComment", "差し戻し"], ["F-07", "resubmit", "再申請"]
+  ]) byId(id).verification = { key, action };
   byId("F-07").outcome = "同じ申請番号が修正後の金額で承認待ち一覧に表示される。";
 }

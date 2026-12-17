@@ -1,8 +1,9 @@
-const flowIcons = { setup: "database", pre: "check", call: "route", ui: "monitor", db: "database", post: "check", cleanup: "reset" };
+const flowIcons = { setup: "database", pre: "check", call: "route", ui: "monitor", db: "database", verify: "database", post: "check", cleanup: "reset" };
 const flowLabels = { ok: "完了", ng: "不合格", skip: "省略", pending: "要確認", active: "実行中", idle: "未実行", stopped: "中断" };
 const flowSettings = () => run ? run.settings : executionSettings(scenario, savedSettings);
 
 function partTitle(part) {
+  if (part.kind === "verify") return scenario.verification.action + "後のDB照合";
   if (part.kind === "call") return scenarioById(part.owner).title;
   if (part.kind === "ui") return stepOf(scenario, part.first - 1).title;
   return procedureNames[part.kind];
@@ -14,7 +15,7 @@ function openFlow(selected) {
   const readonly = Boolean(run);
   const title = (readonly ? "処理記録" : "実行構成") + "　" + scenario.id + "　" + scenario.title;
   const items = scenario.parts.map(part => {
-    const label = part.kind === "call" ? part.owner : part.kind === "db" ? "DB" : "";
+    const label = part.kind === "call" ? part.owner : part.kind === "db" ? "準備" : "";
     const status = partStatus(part);
     return `<button type="button" data-node="${part.id}" class="${part.kind}">
       <i>${icon(flowIcons[part.kind], 16)}</i>
@@ -43,6 +44,7 @@ function openFlow(selected) {
       <h3>${partTitle(part)}</h3>
       ${readonly ? procedureLog(part) : `<fieldset>${flowContent(part, settings)}</fieldset>`}
       <div class="node-actions">
+        ${part.kind === "verify" && (!run || run.database) ? '<button type="button" data-action="database">照合内容を開く</button>' : ""}
         ${part.kind === "call" ? `<button type="button" id="openChild">${part.owner} の仕様書を開く${icon("launch", 14)}</button>` : ""}
         ${part.first ? `<button type="button" id="showStep">手順 ${part.first} を表示${icon("right", 13)}</button>` : ""}
       </div>`;
@@ -110,10 +112,6 @@ function partStatus(part) {
   if (!run) return "";
   const events = run.procedures.filter(e => e.part === part.id);
   if (events.some(e => e.status === "ng")) return "ng";
-  if (part.kind === "db" && events[0]?.checks) {
-    const verdict = events[0].checks[0].verdict;
-    return !verdict ? "pending" : verdict;
-  }
   if (part.first) {
     const results = run.results.slice(part.first - 1, part.last);
     if (busy() && part.first <= index + 1 && index + 1 <= part.last) return "active";
@@ -129,18 +127,19 @@ function partBadge(status) {
 }
 
 function renderFlow() {
-  const current = stepPart(scenario, index + 1);
+  const current = view === "database" ? verificationPart().id : stepPart(scenario, index + 1);
   const hasCalls = scenario.parts.some(p => p.kind === "call");
-  const parts = scenario.parts.filter(p => !hasCalls || !["pre", "post"].includes(p.kind));
+  const parts = scenario.parts.filter(p => !hasCalls || !["pre", "post", "db"].includes(p.kind));
   const nodes = parts.map(p => {
     const status = partStatus(p);
     const label = p.kind === "call" ? `<b>${p.owner}</b>` : icon(flowIcons[p.kind], 15);
-    const text = p.kind === "db" ? "見積登録" : partTitle(p);
+    const text = p.kind === "verify" ? "DB照合" : partTitle(p);
     let short = "";
     if (p.kind === "call") short = scenarioById(p.owner).short;
     if (p.kind === "ui") short = hasCalls ? stepOf(scenario, p.first - 1).short : "手順 " + p.first;
     const mark = status === "ok" ? icon("tick", 13) : status === "ng" ? icon("close", 13) : "";
-    return `<button class="route-node ${p.kind} ${status}" data-part="${p.id}" ${current === p.id ? 'aria-current="step"' : ""}
+    const action = p.kind === "verify" && (!run || run.database) ? 'data-action="database"' : `data-part="${p.id}"`;
+    return `<button class="route-node ${p.kind} ${status}" ${action} ${current === p.id ? 'aria-current="step"' : ""}
       title="${partTitle(p)}${status ? "　" + flowLabels[status] : ""}">${label}${short ? `<span class="route-full">${text}</span><span class="route-short">${short}</span>` : `<span>${text}</span>`}${mark}</button>`;
   }).join(icon("right", 13));
   const selected = run?.failure?.part ?? (hasCalls ? current : 0);
@@ -152,25 +151,6 @@ function renderFlow() {
   const route = bar.querySelector(".flow-route");
   const active = route.querySelector('[aria-current="step"]');
   if (active) route.scrollLeft = active.offsetLeft - (route.clientWidth - active.offsetWidth) / 2;
-}
-
-function databaseRows(after, detail) {
-  return scenario.parts.filter(p => p.kind === "db" && p.after === after).map(p => {
-    const update = flowSettings().updates[p.id];
-    const status = partStatus(p) || (update.enabled ? "idle" : "skip");
-    const title = detail ? "見積金額を登録" :
-      `<button data-part="${p.id}" ${busy() ? "disabled" : ""}>見積金額を登録${icon("right", 13)}</button>`;
-    const event = run?.procedures.find(e => e.part === p.id);
-    const asking = !detail && event && run.pendingDb === event;
-    const verdict = event?.checks?.[0].verdict;
-    const answer = asking ? checkChoices(0) : verdict ? `<span class="verdict ${verdictColor[verdict]}">${verdictName[verdict]}</span>` : partBadge(status);
-    return `<tbody class="db-row${asking ? " db-waiting" : ""}"><tr>
-      <th scope="row">DB</th><td>${title}</td>
-      <td ${asking ? 'id="check-label-0"' : ""}>${update.enabled ? p.source + " の申請に " + yen(update.amount) : "登録しない"}</td>
-      <td>${event?.after ? escapeText(event.number) + "　" + yen(event.after) : ""}${answer}
-        ${event?.comment ? "<p>" + escapeText(event.comment) + "</p>" : ""}</td>
-    </tr></tbody>`;
-  }).join("");
 }
 
 function flowFacts(entries) {
@@ -213,9 +193,12 @@ function flowContent(part, settings) {
         ${amountInput(settings.setup.quote, false)}
         <p class="flow-tip">金額を空欄にすると見積書は未登録です。最初の画面操作の前に前提条件を確認します。</p>`;
     }
+    case "verify":
+      return `<p>手順 ${part.after} の直後に、この申請番号の購入申請・処理履歴・通知履歴を自動照合します。行の不足や余分な行、値が異なる列を記録します。</p>
+        <p class="flow-tip">業務シナリオから呼び出された場合は、後続の画面で結果を確認するため、この照合は行いません。</p>`;
     case "db": {
       const update = settings.updates[part.id];
-      return `<p>手順 ${part.after} の後で、${part.source} から受け取った申請番号に見積書を紐づけます。画面操作の番号や動画の長さは変わりません。</p>
+      return `<p>手順 ${part.after} の後で、${part.source} から受け取った申請番号に見積書を紐づけます。後続の操作に必要なデータを自動で準備します。</p>
         <label class="flow-choice"><input type="checkbox" name="register" ${update.enabled ? "checked" : ""}>テストDBに見積金額を登録する</label>
         ${amountInput(update.amount, true)}
         <p class="flow-tip">後続の機能は、この金額と業務シナリオから受け取る期待金額を照合します。</p>`;
@@ -230,6 +213,7 @@ function flowContent(part, settings) {
         <label class="flow-choice"><input type="checkbox" name="initialize" ${settings.initialize[part.id] ? "checked" : ""}>呼び出し先の事前処理を実行する</label>
         <p class="flow-tip" id="inheritHint"></p>
         <p class="flow-tip">事後処理は ${scenario.id} の終了時にまとめて実行します。</p>
+        ${target.verification ? '<p class="flow-tip">単独実行時のDB照合は省略し、後続の画面で登録結果を確認します。</p>' : ""}
         <span id="seedLabel" hidden>${screenLabel(sample.views[seed.view])}　見積金額 ${yen(seed.quote)}</span>`;
     }
     case "pre":

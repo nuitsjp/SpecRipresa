@@ -25,6 +25,9 @@ function help() {
     <h3>${icon("route")}実行構成を確認する</h3>
     <p>「実行構成」で、呼び出すシナリオや合間のDB処理、引き継ぐ申請番号と金額を確認できます。単独実行では最初にテストDBを準備し、最後に片付けます。呼び出し先では通常、前の状態を引き継ぎます。外部のDBには接続しません。</p>
     <p>前提条件と事後条件は呼び出し先でも確認します。条件が満たされない場合は後続に進まず、終了時の処理を行います。実行後は「処理記録」で結果を確認できます。</p>
+    <h3>${icon("database")}登録結果を確認する</h3>
+    <p>機能を単独で実行すると、登録直後に購入申請、処理履歴、通知履歴を自動照合します。手順表の「比較例を見る」で「一致例」「差分例」を選び、実行して試せます。差分は値が異なる列ごとに1件、過不足は行ごとに1件です。差分があればその時点で不合格とし、残りの手順を実行せずに後片付けを行います。</p>
+    <p>業務シナリオでは次の担当者が一覧や詳細で結果を確認します。見積書の登録はデータ準備として自動で行い、判定を待ちません。</p>
     <h3>${icon("layers")}手順をまとめる</h3>
     <p>「グループ編集」で名前と開始・終了の番号を指定します。グループは1段階で、解除しても手順は残ります。変更はこのブラウザーに保存され、過去の実行履歴には影響しません。</p>
     <h3>${icon("people")}テストを実行する</h3>
@@ -183,7 +186,7 @@ function historyPage() {
     return `<button class="run-row" data-run="${i}">
       <span><strong class="badge ${info.status}">${statusText[info.status]}</strong></span>
       <span><small>${record.scenario}</small>${escapeText(record.title)}</span><span>${dateText(record.started)}</span>
-      <span>${modeLabel[record.mode]}</span><span>${info.auto} / ${target.steps.length}</span>
+      <span>${modeLabel[record.mode]}</span><span>${info.auto} / ${target.steps.length}${record.database ? `<small>DB　${record.database.differences.length ? "差分 " + record.database.differences.length + "件" : "一致"}</small>` : ""}</span>
       <span>${record.mode === "guided" ? verdictSummary(info, target) : ""}</span>${icon("right", 15)}
     </button>`;
   }).join("");
@@ -247,9 +250,14 @@ const commands = {
   pause: pauseRun, resume: resumeRun,
   play: playToggle, prev: () => selectStep(index - 1), next: () => selectStep(index + 1),
   export: saveRun,
+  database: openDatabase,
+  screen: () => {
+    if ($("#viewer").classList.contains("enlarged")) commands.expand();
+    selectStep(index);
+  },
   expand: () => {
     const on = $("#viewer").classList.toggle("enlarged");
-    const control = $('[data-action="expand"]');
+    const control = view === "database" ? $('#database [data-action="expand"]') : $('#transport [data-action="expand"]');
     control.title = control.ariaLabel = on ? "元の大きさに戻す" : "画面を拡大";
     control.innerHTML = icon(on ? "close" : "expand");
     $(".appbar").inert = $(".scenario-top").inert = $(".steps").inert = on;
@@ -259,7 +267,7 @@ const commands = {
 };
 
 document.addEventListener("click", event => {
-  const target = event.target.closest("button") ?? event.target.closest("#steps .step")?.querySelector("[data-step]");
+  const target = event.target.closest("button") ?? event.target.closest("#steps .step")?.querySelector("[data-step]") ?? event.target.closest("#steps .verification-row")?.querySelector("[data-action=database]");
   if (!target || target.disabled) return;
   if (target.dataset.record !== undefined) {
     const i = Number(target.dataset.record);
@@ -277,6 +285,7 @@ document.addEventListener("click", event => {
     return;
   }
   const data = target.dataset;
+  if (data.action === "database" && modal.open) modal.close();
   if (data.verdict) return judge(data.verdict);
   if (data.part !== undefined) {
     if (!busy()) openFlow(Number(data.part));
@@ -331,6 +340,7 @@ document.addEventListener("keydown", event => {
     event.preventDefault();
     commands.show();
   }
+  if (view === "database") return;
   if (event.key === " ") { event.preventDefault(); playToggle(); }
   if (event.key === "ArrowRight" && !busy() && index + 1 < scenario.steps.length) commands.next();
   if (event.key === "ArrowLeft" && !busy() && index > 0) commands.prev();
@@ -338,4 +348,9 @@ document.addEventListener("keydown", event => {
 
 for (const mark of $$("[data-icon]")) mark.outerHTML = icon(mark.dataset.icon);
 $("#projectTitle").textContent = sample.title;
+const previewExample = new URLSearchParams(location.search).get("db");
 loadScenario(scenario);
+if (scenario.verification && ["match", "diff"].includes(previewExample)) {
+  databaseExample = previewExample;
+  openDatabase();
+}

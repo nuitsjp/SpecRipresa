@@ -38,6 +38,10 @@ function composeScenario(spec, scenario) {
         const number = steps.push(key);
         const node = call ?? part("ui", { owner: definition.id, first: number, last: number });
         program.push({ kind: "ui", part: node.id, number });
+        if (!call && definition.verification?.key === key) {
+          const verify = part("verify", { owner: definition.id, after: number });
+          program.push({ kind: "verify", part: verify.id });
+        }
       }
     }
     for (const group of definition.localGroups ?? []) {

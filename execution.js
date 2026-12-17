@@ -1,6 +1,6 @@
 // 各実行に専用のメモリ上の申請と見積書を用意する。外部の DB には接続しない。
 const procedureNames = {
-  setup: "事前処理", pre: "前提条件", call: "シナリオ", db: "見積金額の登録",
+  setup: "事前処理", pre: "前提条件", call: "シナリオ", db: "見積金額の登録", verify: "DB照合",
   ui: "画面操作", post: "事後条件", cleanup: "事後処理"
 };
 const scenarioById = id => scenarios.find(s => s.id === id);
@@ -77,13 +77,17 @@ function checkCondition(run, scenario, part, kind) {
   if (part.source && !input.number) issues.push(part.source + " の申請番号がありません。");
   const expectedNumber = input?.number ?? requestNumber(expected);
   if (expectedNumber !== number) issues.push(`申請番号の期待値は ${expectedNumber || "未発行"}、実際は ${number || "未発行"} です。`);
-  if (input?.amount && input.amount !== quote) issues.push(`見積金額の期待値は${yen(input.amount)}、実際は${yen(quote)}です。`);
+  const inquiry = scenarioById(part.owner).compareRequest;
+  if (inquiry && input.amount !== screen.amount) issues.push(`決裁金額の期待値は${yen(input.amount)}、実際は${yen(screen.amount)}です。`);
+  if (inquiry && part.source && run.outputs[part.source]?.amount !== screen.amount) issues.push("承認時と照会時の金額が一致しません。");
+  if (inquiry && kind === "post" && run.results.at(-1).observed.editable) issues.push("申請内容を編集できます。");
+  if (!inquiry && input?.amount && input.amount !== quote) issues.push(`見積金額の期待値は${yen(input.amount)}、実際は${yen(quote)}です。`);
   if (!Object.entries(expected).every(([key, value]) => screen[key] === value)) {
     issues.push(`申請の期待値は「${screenLabel(expected)}」、実際は「${screenLabel(screen)}」です。`);
   }
   if (!issues.length && kind === "post") run.outputs[part.owner] = { number, amount: screen.amount };
   const text = issues.length ? issues.join(" ") :
-    [number, screenLabel(screen), input?.amount && "見積金額 " + yen(quote)].filter(Boolean).join("　");
+    [number, screenLabel(screen), input?.amount && !inquiry && "見積金額 " + yen(quote)].filter(Boolean).join("　");
   recordProcedure(run, part, kind, issues.length ? "ng" : "ok", text,
     { input, expected, actual: { number, screen, quote }, output: kind === "post" ? run.outputs[part.owner] : undefined });
 }
@@ -96,15 +100,12 @@ function prepareNextStep(run, scenario) {
     switch (op.kind) {
       case "ui": return true;
       case "setup": setupData(run, part); break;
-      case "db": {
-        updateQuote(run, part);
-        const event = run.procedures.at(-1);
-        const checks = checksFor(part, run.mode);
-        if (checks.length && event.status === "ok") {
-          event.checks = checks.map(text => ({ text, verdict: null }));
-          run.pendingDb = event;
-          return true;
-        }
+      case "db": updateQuote(run, part); break;
+      case "verify": {
+        const comparison = compareRegistration(scenario, run.results.at(-1).observed, run.settings.example);
+        run.database = comparison;
+        recordProcedure(run, part, "verify", comparison.differences.length ? "ng" : "ok",
+          comparison.number + "　" + comparison.tables.length + "テーブルを照合し、差分は" + comparison.differences.length + "件でした。");
         break;
       }
       case "pre":
