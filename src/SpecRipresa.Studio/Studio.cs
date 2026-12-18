@@ -110,11 +110,13 @@ internal sealed class Studio<TSystem>(string title, List<ScenarioPlan<TSystem>> 
         if (found == null) return new(404);
         if (request.Mode is not (Runner.Auto or Runner.Guided)) return new(400, "モードは auto か guided です。");
         if (request.Settings != null && request.Settings.Length != found.Calls.Count) return new(400, "呼び出しの数が定義と異なります。");
+        if (request.Groups != null && request.Groups.Length != found.Calls.Sum(c => c.Feature.Steps.Count)) return new(400, "グループの数が手順の数と異なります。");
         lock (gate)
         {
             if (current != null && current.FinishedAt == null) return new(409, "別のシナリオを実行中です。");
-            // 再実行では記録時の実行設定を使う。指定がなければ保存済みの設定。
+            // 再実行では記録時の実行設定とグループを使う。指定がなければ保存済みの設定。分類は常に保存済みの設定。
             var plan = settings.Apply(found).With(request.Settings);
+            if (request.Groups != null) plan = plan.WithLayout(_ => null, id => id == plan.Id ? request.Groups : null);
             var record = Runner.Create(plan, request.Mode, runs);
             var cancel = new CancellationTokenSource();
             resume.Set();
@@ -184,7 +186,7 @@ internal sealed class Studio<TSystem>(string title, List<ScenarioPlan<TSystem>> 
     private static T Read<T>(string? body) => JsonSerializer.Deserialize<T>(body ?? "null", Runner.Json)
         ?? throw new ArgumentException("要求の本文がありません。");
 
-    internal sealed record StartRequest(string Scenario, string Mode, CallSettings[]? Settings);
+    internal sealed record StartRequest(string Scenario, string Mode, CallSettings[]? Settings, string?[]? Groups);
     internal sealed record SettingsRequest(string Scenario, CallSettings[]? Calls);
     internal sealed record GroupsRequest(string Scenario, string?[]? Groups);
     internal sealed record LayoutRequest(string[]? Levels, Dictionary<string, string[]>? Paths);
