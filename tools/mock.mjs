@@ -128,7 +128,8 @@ function specification({ project }) {
   const procedure = p => row(label[p.kind], p.title, p.expected, p.enabled === false && "省略");
   const condition = (name, p) => row(name, p.title, "", "");
   let heading = [];
-  for (const s of [...scenarios].sort((a, b) => project.paths[a.scenario].join("/").localeCompare(project.paths[b.scenario].join("/")) || a.scenario.localeCompare(b.scenario))) {
+  // 実行環境の既定のロケールで並びが変わらないよう、日本語の照合順に固定する。
+  for (const s of [...scenarios].sort((a, b) => project.paths[a.scenario].join("/").localeCompare(project.paths[b.scenario].join("/"), "ja") || a.scenario.localeCompare(b.scenario))) {
     const path = project.paths[s.scenario];
     path.forEach((value, i) => {
       if (value && heading[i] !== value) {
