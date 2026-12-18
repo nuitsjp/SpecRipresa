@@ -4,6 +4,5 @@
 .generated/
 .playwright-cli/
 runs/
-!mock/runs/
 artifacts/
 node_modules/

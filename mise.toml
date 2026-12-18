@@ -11,24 +11,17 @@ run = "pnpm install"
 description = "PurchaseTests（Studio と PurchaseApp を含む）をビルドする"
 run = "dotnet build samples/PurchaseTests -c Release --nologo"
 
-[tasks."mock:record"]
-description = "PurchaseTests で全シナリオを実行し、mock/data.js と mock/runs/ を書き出す（Windows、FFmpeg、デスクトップが必要）"
-run = "node tools/mock.mjs record"
-
-[tasks."mock:build"]
-description = "Studio の画面を mock/ に写し、docs/purchase.md を作る"
-run = "node tools/mock.mjs build"
-
 [tasks."mock:check"]
-description = "mock/ の画面と仕様書が Studio の画面と C# の定義に一致することと、モックの再生を確かめる"
-depends = ["build"]
-shell = "pwsh -NoProfile -Command"
-run = [
-  "New-Item -ItemType Directory -Force .generated | Out-Null",
-  "./samples/PurchaseTests/bin/Release/net10.0-windows10.0.22621.0/PurchaseTests.exe project .generated/spec.json",
-  "node tools/mock.mjs check .generated/spec.json",
-  "node --test tools/mock.test.mjs",
-]
+description = "仕様書が定義と一致し、モックの画像・動画がそろっていることと、全シナリオの実行順・引き継ぎ・停止条件・DB 照合・証跡を確かめる"
+run = ["node tools/sample.mjs --check", "node --test tools/execution.test.mjs"]
+
+[tasks."mock:generate"]
+description = "モックの定義からテスト仕様書（docs/purchase.md）を再生成する"
+run = "node tools/sample.mjs --generate"
+
+[tasks."mock:verify"]
+description = "WPF サンプルで申請画面の遷移を再生し、モックの取得値・画像と比べる（Windows、.NET 10 SDK が必要）"
+run = "node tools/sample.mjs --verify"
 
 [tasks."mock:serve"]
 description = "モックを http://127.0.0.1:8080/ で配信する（playwright-cli は file: の URL を開けないため）"
