@@ -3,14 +3,15 @@
 #   不具合の例: F-01 は DB 照合で不合格になり、画像と動画を残す。
 #               B-01 は F-04 の承認で不合格になり、F-04 の画像と動画だけを残す。
 # あわせて SpecRipresa を NuGet パッケージにし、別の WPF アプリ（CounterApp）のテストをパッケージから実行する。
+# モック（mock/）の画面と仕様書が、Studio の画面と C# の定義に一致することも確かめる。
 name: scenarios
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [src/**, samples/**, .github/workflows/scenarios.yml]
+    paths: [src/**, samples/**, mock/**, tools/**, mise.toml, .github/workflows/scenarios.yml]
   pull_request:
-    paths: [src/**, samples/**, .github/workflows/scenarios.yml]
+    paths: [src/**, samples/**, mock/**, tools/**, mise.toml, .github/workflows/scenarios.yml]
 jobs:
   run:
     runs-on: windows-2025
@@ -23,6 +24,9 @@ jobs:
         run: choco install ffmpeg -y --no-progress
       - name: ビルド
         run: dotnet build samples/PurchaseTests -c Release --nologo
+      - uses: jdx/mise-action@v5
+      - name: モックの画面、仕様書、再生を確かめる
+        run: mise run mock:check
       - name: シナリオを実行する
         shell: pwsh
         run: |

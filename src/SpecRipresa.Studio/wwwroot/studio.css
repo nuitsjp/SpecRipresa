@@ -524,3 +524,10 @@ dialog.proof-dialog { width:min(1200px,96vw,130dvh); }
 @media (max-width:960px) {
   #workspace[data-phase=review] .viewer.recording:not(.comparing) { order:-1; }
 }
+#frame img { object-fit:contain; }
+.placeholder { position:absolute; inset:0; display:grid; place-content:center; justify-items:center; gap:10px; padding:24px; color:var(--sub); font-size:13px; text-align:center; background:white; }
+.placeholder svg { color:#a8b4c7; }
+#evidence details dd small { display:block; color:#a71e36; font-weight:500; }
+.prep-option.none { cursor:default; }
+.prep-option.none:hover { background:none; }
+.flow-pane code { font:12px Consolas,monospace; overflow-wrap:anywhere; }

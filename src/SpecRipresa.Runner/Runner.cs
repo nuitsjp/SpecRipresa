@@ -33,7 +33,7 @@ public static class Runner
     }
 
     public static void Run<TSystem>(RunRecord record, ScenarioPlan<TSystem> plan, ISystemFactory<TSystem> factory,
-        string directory, Judge? judge, CancellationToken token)
+        string directory, Judge? judge, CancellationToken token, bool keepEvidence = false)
     {
         void Update(Action change) { lock (record) change(); }
         string File(string name) => System.IO.Path.Combine(directory, name);
@@ -134,6 +134,7 @@ public static class Runner
                 string before = $"{s.Number:00}-before.png", after = $"{s.Number:00}-after.png";
                 // 最小化されたままでは画面が届かず、画像と動画が止まるため、操作の前に元に戻す。
                 recorder!.Restore();
+                if (i == 0) recorder.Settle();
                 recorder.SaveStill(File(before));
                 Update(() => { s.Start = recorder.Seconds; s.Before = before; });
                 Observation[] observations;
@@ -239,10 +240,10 @@ public static class Runner
         bool passed = !cancelled && !error && record.Failure == null && record.Calls.All(c => c.Status == "ok");
         string status = cancelled ? "中断" : error ? "エラー" : passed ? "合格" : "不合格";
 
-        // 画像と動画は、不合格・中断した呼び出しの分だけ残す。全件合格なら何も残さない。
+        // 画像と動画は、不合格・中断した呼び出しの分だけ残す。全件合格なら何も残さない。keepEvidence ならすべて残す。
         foreach (var call in record.Calls)
         {
-            if (!passed && call.Status == "ng")
+            if (keepEvidence || (!passed && call.Status == "ng"))
             {
                 if (recorder != null && call.End > call.Start)
                 {

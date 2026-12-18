@@ -1,13 +1,15 @@
-using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Reflection;
 
 namespace SpecRipresa;
 
 /// <summary>
 /// テストプロジェクトの Main から呼ぶ。実行ファイルと同じアセンブリのシナリオを読み込む。
-///   引数なし            : Studio を起動してブラウザーを開く（--port で待ち受けるポート、--no-browser で起動のみ）
-///   run &lt;ID&gt; [--mode auto] : 無人実行する。終了コードは 0（合格）、1（不合格）、2（中断・実行エラー）
-/// どちらも specripresa.settings.json の分類、グループ、実行設定を使う。
+///   引数なし            : Studio のウィンドウを開く
+///   run &lt;ID&gt; [--mode auto] [--keep-evidence] : 無人実行する。終了コードは 0（合格）、1（不合格）、2（中断・実行エラー）。
+///                         --keep-evidence を付けると、合格した呼び出しの画像と動画も残す
+///   project &lt;ファイル&gt;   : Studio が表示する仕様書（分類、手順、実行設定と、それぞれの既定値）を JSON で書き出す
+/// いずれも specripresa.settings.json の分類、グループ、実行設定を使う。
 /// 実行記録はカレントフォルダーの runs に保存する。
 /// </summary>
 public static class SpecRipresaHost
@@ -42,20 +44,39 @@ public static class SpecRipresaHost
             }
             var plan = settings.Apply(found);
             var record = Runner.Create(plan, mode, runs);
-            Runner.Run(record, plan, factory, Path.Combine(runs, record.Id!), null, CancellationToken.None);
+            Runner.Run(record, plan, factory, Path.Combine(runs, record.Id!), null, CancellationToken.None,
+                keepEvidence: args.Contains("--keep-evidence"));
             Report(record);
             return record.Status switch { "合格" => 0, "不合格" => 1, _ => 2 };
         }
 
-        int port = int.Parse(Option(args, "--port") ?? "5280");
         var studio = new Studio<TSystem>(title, plans, settings, factory, runs);
-        string url = $"http://127.0.0.1:{port}/";
-        if (!args.Contains("--no-browser"))
-            studio.Started += () => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-        Console.WriteLine($"SpecRipresa Studio: {url}　（Ctrl+C で終了）");
-        studio.Serve(url);
+        if (args is ["project", var file])
+        {
+            File.WriteAllText(file, studio.Handle("GET", "project", null).Text);
+            return 0;
+        }
+        Directory.CreateDirectory(runs);
+        HideOwnConsole();
+        // WPF のウィンドウは STA のスレッドで動かす。テストプロジェクトの Main は STA とは限らない。
+        var ui = new Thread(() => new System.Windows.Application().Run(new StudioWindow(title, runs, studio)));
+        ui.SetApartmentState(ApartmentState.STA);
+        ui.Start();
+        ui.Join();
         return 0;
     }
+
+    // エクスプローラーから開いたときにできた、このプロセスだけのコンソールを閉じる。dotnet run やターミナルから起動したときは残す。
+    private static void HideOwnConsole()
+    {
+        if (GetConsoleProcessList(new uint[2], 2) == 1) FreeConsole();
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetConsoleProcessList(uint[] list, uint count);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool FreeConsole();
 
     private static string? Option(string[] args, string name)
     {

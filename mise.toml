@@ -1,0 +1,28 @@
+# 開発に使うツールとタスク。タスクは `mise run <名前>` で実行する（一覧は `mise tasks`）。
+[tools]
+node = "24.22.3"
+pnpm = "12.18.0"
+
+[tasks.install]
+description = "playwright-cli などの Node.js のパッケージを入れる"
+run = "pnpm install"
+
+[tasks.build]
+description = "PurchaseTests（Studio と PurchaseApp を含む）をビルドする"
+run = "dotnet build samples/PurchaseTests -c Release --nologo"
+
+[tasks."mock:check"]
+description = "仕様書が定義と一致し、モックの画像・動画がそろっていることと、全シナリオの実行順・引き継ぎ・停止条件・DB 照合・証跡を確かめる"
+run = ["node tools/sample.mjs --check", "node --test tools/execution.test.mjs"]
+
+[tasks."mock:generate"]
+description = "モックの定義からテスト仕様書（docs/purchase.md）を再生成する"
+run = "node tools/sample.mjs --generate"
+
+[tasks."mock:verify"]
+description = "WPF サンプルで申請画面の遷移を再生し、モックの取得値・画像と比べる（Windows、.NET 10 SDK が必要）"
+run = "node tools/sample.mjs --verify"
+
+[tasks."mock:serve"]
+description = "モックを http://127.0.0.1:8080/ で配信する（playwright-cli は file: の URL を開けないため）"
+run = "pnpm exec http-server mock -a 127.0.0.1 -p 8080 -c-1"

@@ -1,0 +1,10 @@
+{
+  "browser": {
+    "launchOptions": {
+      "ignoreDefaultArgs": ["--disable-extensions"]
+    },
+    "contextOptions": {
+      "viewport": { "width": 1440, "height": 1000 }
+    }
+  }
+}

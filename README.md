@@ -94,15 +94,17 @@ SpecRipresa（スペックリプレーザ）は、WPF アプリのテスト仕�
 
 ## 実アプリでシナリオを実行する
 
-[samples/PurchaseTests](samples/PurchaseTests) は C# で書いた全10シナリオ（業務2件、機能8件）のテスト仕様書です。この実行ファイルが、ブラウザーで閲覧・実行する Studio と、コマンドラインの無人実行を兼ねます。Windows 11 22H2 以降、.NET 10 SDK、PATH 上の FFmpeg が必要です。リポジトリのルートで実行します。
+[samples/PurchaseTests](samples/PurchaseTests) は C# で書いた全10シナリオ（業務2件、機能8件）のテスト仕様書です。この実行ファイルが、テスト仕様書を閲覧・実行する Studio のウィンドウと、コマンドラインの無人実行を兼ねます。Windows 11 22H2 以降、.NET 10 SDK、PATH 上の FFmpeg、WebView2 ランタイム（Windows 11 に標準で入っています）が必要です。リポジトリのルートで実行します。
 
 ```powershell
-dotnet run --project samples/PurchaseTests -c Release              # Studio を起動し、ブラウザーで http://127.0.0.1:5280/ を開く
+dotnet run --project samples/PurchaseTests -c Release              # Studio のウィンドウを開く
 dotnet run --project samples/PurchaseTests -c Release -- run F-01  # 自動モードで無人実行する。終了コードは 0 合格、1 不合格、2 中断・エラー
+dotnet run --project samples/PurchaseTests -c Release -- run F-01 --keep-evidence  # 合格した呼び出しの画像と動画も残す
+dotnet run --project samples/PurchaseTests -c Release -- project spec.json        # Studio が表示する仕様書を JSON で書き出す
 ```
 
 1. Studio で F-01 を選んで「実行」を押すと、PurchaseApp を起動し、DB の初期化、利用者の切り替え、前提条件の確認、手順1〜7、申請後の DB 照合、事後条件、データの削除を順に行います。
-2. 「伴走モード」では手順ごとと DB 照合で止まります。プレビューで操作後の画面と取得値を確かめ、「合格」か「不合格」を押します。判定を待つ間は録画を止めるため、待ち時間は動画に入りません。「停止」を押すと中断し、データの削除だけを行ってアプリを終了します。
+2. 「伴走モード」では手順ごとと DB 照合で止まります。プレビューで操作後の画面と取得値を確かめ、「合格」か「不合格」を押します。判定を待つ間は録画を止めるため、待ち時間は動画に入りません。「停止」を押すと中断し、データの削除だけを行ってアプリを終了します。実行中に Studio のウィンドウを閉じたときも同じように中断し、データの削除を終えてから閉じます。
 
 ![伴走モードで手順1の判定を待っている画面。右に操作後の画面と取得値が表示される](docs/run-guided.png)
 
@@ -161,7 +163,7 @@ Studio で変えた設定は、テストプロジェクトのフォルダーの 
 | [src/SpecRipresa.Runner](src/SpecRipresa.Runner) | 呼び出しごとの準備から事後処理までの実行、入出力の引き継ぎ、伴走モードの判定待ち、証跡の保存と削除 |
 | [src/SpecRipresa.Wpf.Friendly](src/SpecRipresa.Wpf.Friendly) | Friendly による起動・接続と、.NET 9 以降で必要な MessagePack のシリアライザー |
 | [src/SpecRipresa.Capture](src/SpecRipresa.Capture) | Windows Graphics Capture による録画と画像の保存。FFmpeg で動画を書き出す |
-| [src/SpecRipresa.Studio](src/SpecRipresa.Studio) | ローカル Web サーバーとブラウザー UI、コマンドライン |
+| [src/SpecRipresa.Studio](src/SpecRipresa.Studio) | Studio のウィンドウ（WPF と WebView2 で表示する HTML の画面）、コマンドライン |
 | [samples/PurchaseTests](samples/PurchaseTests) | 備品購入申請のシステムクラス（画面操作と DB 操作）と全10シナリオの定義 |
 | [samples/CounterTests](samples/CounterTests) | パッケージから SpecRipresa を使う例。[samples/CounterApp](samples/CounterApp) を操作する C-01（確認ダイアログを含む）の定義 |
 
@@ -194,7 +196,7 @@ dotnet run --project samples/CounterTests -c Release -- run C-01  # 自動モー
 
 - 同じプロセスで開いたダイアログや子ウィンドウも録画し、画面上の位置と重なり順のとおりにメインウィンドウの画面へ重ねます。メインウィンドウからはみ出した部分は映りません。ウィンドウが開いたかどうかは 0.1 秒ごとと各手順の操作の後に調べます。C-01 では「リセット」で開く確認ダイアログが手順 3 の画像と動画に映ります。
 - ほかのアプリのウィンドウは映りません。ほかのウィンドウに隠れていても、対象のウィンドウの内容を録画します。
-- ただし、ウィンドウ単位で録画できないウィンドウは、メインウィンドウがあるモニター全体の録画からその範囲を切り出して重ねます。Windows Server 2025（GitHub Actions の `windows-2025`）では、タスクバーに出ない一般的なダイアログがこれに当たります。この範囲には、そのとき画面上で重なっているほかのアプリのウィンドウやロック画面が映ります。
+- ただし、ウィンドウ単位で録画できないウィンドウは、メインウィンドウがあるモニター全体の録画からその範囲を切り出して重ねます。Windows Server 2025（GitHub Actions の `windows-2025`）では、タスクバーに出ない一般的なダイアログがこれに当たります。この範囲には、そのとき画面上で重なっているほかのアプリのウィンドウやロック画面が映ります。Studio のウィンドウは実行中だけ画面の取り込みから外すため、重なっていても映りません（その間は画面共有やスクリーンショットにも Studio が映りません）。
 - 対象のウィンドウが最小化されていると画面が届かないため、各手順の操作の前に元の大きさに戻します。
 - 実行中にウィンドウの大きさが変わると、動画は録画開始時の大きさの枠に縮小して収め（小さくなった場合はそのまま中央に置き）、余白を黒にします。操作前後の画像は、その時点のウィンドウの大きさで保存します。
 
@@ -210,7 +212,7 @@ dotnet run --project samples/CounterTests -c Release -- run C-01  # 自動モー
 | 画面の値の照合 | 保存済みの取得値（`mock/media/observations.js` と `mock/navigation.js` の値）と期待値を比べます。 | 実行時に取得した値を期待値と比べる。 |
 | DB 初期化・準備・削除・照合 | ブラウザーのメモリ上で申請番号、見積金額、3テーブルの行を模擬します。差分は「差分例」で再現します。 | 利用製品の DB に接続するアダプターを用意し、初期化・登録・削除・照合を実行する。 |
 | 証跡 | 収録済みの動画から該当区間を再生します。 | Windows Graphics Capture で録画し、操作前後の画像とともに手順へ対応付ける。停止・失敗時にも区間を残す。 |
-| 実行と保存 | ブラウザーだけで動き、設定と履歴はローカルストレージに保存します。 | ブラウザーから実アプリの実行を指示する。CLI と Windows 上の CI で無人実行する。 |
+| 実行と保存 | ブラウザーだけで動き、設定と履歴はローカルストレージに保存します。 | Studio から実アプリの実行を指示する。CLI と Windows 上の CI で無人実行する。 |
 | テスト定義 | JavaScript のサンプル定義（`mock/specification.js`、`mock/navigation.js`）です。 | C# でテストを定義し、仕様書の表示と両モードの実行で共有する。 |
 
 全10シナリオについて、上の表の「実装で必要なこと」を [実アプリでシナリオを実行する](#実アプリでシナリオを実行する) で実現しました。[WPF サンプル](samples/PurchaseApp)には、メニュー、下書きの続き、自分の申請の一覧、承認待ち一覧、申請の詳細、差し戻しと再申請、SQLite の DB を追加しています。
@@ -228,8 +230,9 @@ dotnet run --project samples/CounterTests -c Release -- run C-01  # 自動モー
 | DB 照合の期待値 | C# で行と列を明示する。業務では照合しない |
 | PurchaseApp の DB | SQLite |
 | 対象 | .NET 10、x64 |
+| Studio の形態（2026-12-18 に変更） | WPF のウィンドウに WebView2 で HTML の画面を表示する。HTTP サーバーは使わない |
 
-モックのメニュー、一覧、呼び出し区間の画像・動画を作る手順はリポジトリにありません。`node tools/sample.mjs --verify` が WPF で再生できるのは、申請画面（`PurchaseView`）単体の遷移だけです。モック素材は実行時の録画で置き換える前提とし、生成手順は整備しません。
+モックのメニュー、一覧、呼び出し区間の画像・動画を作る手順はリポジトリにありません。`mise run mock:verify` が WPF で再生できるのは、申請画面（`PurchaseView`）単体の遷移だけです。モック素材は実行時の録画で置き換える前提とし、生成手順は整備しません。
 
 ## モックのファイル構成
 
@@ -251,28 +254,28 @@ Windows と .NET 10 SDK を使います。リポジトリのルートで実行�
 dotnet run --project samples/PurchaseApp
 ```
 
-申請者のメニューから「自分の申請」と「新規申請」（下書きがあるときは「下書きの続き」）を開けます。メニュー右上のボタンで承認者に切り替えると、「承認待ち一覧」から申請を開き、承認するか、理由を入れて差し戻せます。承認者の画面には DB に登録された見積金額を表示します。テストでは見積金額を DB に直接登録します。差し戻された申請は、申請者が「自分の申請」から開いて修正し、同じ申請番号で再申請できます。申請は実行ファイルと同じフォルダーの `purchase.db`（SQLite）に保存します。`--db <ファイル>` で保存先を変えられます。
+申請者のメニューから「自分の申請」と「新規申請」（下書きがあるときは「下書きの続き」）を開けます。メニュー右上のボタンで承認者に切り替えると、「承認待ち一覧」から申請を開き、承認するか、理由を入れて差し戻せます。「決裁履歴」は同じ一覧の「決裁済み」タブを開きます。一覧はタブで状態ごとに絞り込め、最後に処理した申請を強調します。DB にはほかの社員の申請（REQ-002・003・006・008）を最初から登録してあり、テストのデータ削除の後にも登録し直します。新しい申請には空いている最も小さい番号を付けるため、テストの申請は REQ-001 になります。承認待ち一覧は承認期限の近い順に並べます。見積金額は画面に表示せず、テストが DB に直接登録して照合します。差し戻された申請は、申請者が「自分の申請」から開いて修正し、同じ申請番号で再申請できます。申請は実行ファイルと同じフォルダーの `purchase.db`（SQLite）に保存します。`--db <ファイル>` で保存先を変えられます。
 
 ## 仕様と画面を検証する
 
-Node.js 22 以降で、リポジトリのルートから実行します。追加のパッケージは使いません。
+ツールのバージョンとタスクは [mise.toml](mise.toml) で管理します。[mise](https://mise.jdx.dev/) を入れ、リポジトリのルートで次を実行します。Node.js と pnpm は mise が入れ、playwright-cli と http-server は pnpm が [package.json](package.json) に従って入れます。
 
 ```powershell
-node tools/sample.mjs --check          # 仕様書が定義と一致し、モックの画像・動画がそろっていることを確認する
-node --test tools/execution.test.mjs   # 全10シナリオの実行順、引き継ぎ、停止条件、DB 照合、証跡の残し方を確認する
+mise install          # Node.js と pnpm を入れる
+mise run install      # playwright-cli と http-server を入れる
+mise tasks            # タスクの一覧
 ```
 
-定義を編集したら、仕様書を再生成してから確認します。
+| タスク | 内容 |
+| --- | --- |
+| `mise run build` | PurchaseTests（Studio と PurchaseApp を含む）をビルドする |
+| `mise run mock:check` | 仕様書が定義と一致し、モックの画像・動画がそろっていることと、全10シナリオの実行順、引き継ぎ、停止条件、DB 照合、証跡の残し方を確認する |
+| `mise run mock:generate` | 定義を編集した後に、仕様書（`docs/purchase.md`）を再生成する |
+| `mise run mock:verify` | WPF サンプルで単一画面の遷移を再生し、保存済みの取得値と画像を比較する（Windows と .NET 10 SDK が必要） |
+| `mise run mock:serve` | モックを http://127.0.0.1:8080/ で配信する |
 
-```powershell
-node tools/sample.mjs --generate
-```
+モックをブラウザーで確かめるときは、`mise run mock:serve` を動かしたまま `pnpm exec playwright-cli open http://127.0.0.1:8080/` で開きます。playwright-cli は `file:` の URL を開けません。[.playwright/cli.config.json](.playwright/cli.config.json) では、Chrome の起動引数から `--disable-extensions` を外しています。拡張機能をポリシーで強制導入している環境では、この引数があると Chrome が起動直後に異常終了するためです。
 
-Windows と .NET 10 SDK があれば、WPF サンプルで単一画面の遷移を再生し、保存済みの取得値と比較できます。
-
-```powershell
-node tools/sample.mjs --verify
-```
 
 ## 公開モックを更新する
 

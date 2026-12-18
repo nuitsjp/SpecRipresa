@@ -1,8 +1,0 @@
-/* Studio だけで使う規則。studio.css・flow.css・database.css・icons.js は mock/ と同じ内容にする。 */
-#frame img { object-fit:contain; }
-.placeholder { position:absolute; inset:0; display:grid; place-content:center; justify-items:center; gap:10px; padding:24px; color:var(--sub); font-size:13px; text-align:center; background:white; }
-.placeholder svg { color:#a8b4c7; }
-#evidence details dd small { display:block; color:#a71e36; font-weight:500; }
-.prep-option.none { cursor:default; }
-.prep-option.none:hover { background:none; }
-.flow-pane code { font:12px Consolas,monospace; overflow-wrap:anywhere; }

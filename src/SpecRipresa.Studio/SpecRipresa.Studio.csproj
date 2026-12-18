@@ -1,14 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Description>テスト仕様書を閲覧・実行するローカル Web サーバー（Studio）とコマンドライン。テストプロジェクトの Main から SpecRipresaHost.Run を呼ぶ。</Description>
-    <TargetFramework>net10.0</TargetFramework>
+    <Description>テスト仕様書を閲覧・実行する Studio（WebView2 で画面を表示するウィンドウ）とコマンドライン。テストプロジェクトの Main から SpecRipresaHost.Run を呼ぶ。</Description>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
     <RootNamespace>SpecRipresa</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+    <Using Include="System.IO" />
     <ProjectReference Include="..\SpecRipresa.Core\SpecRipresa.Core.csproj" />
     <ProjectReference Include="..\SpecRipresa.Runner\SpecRipresa.Runner.csproj" />
-    <!-- ブラウザー UI は DLL に埋め込んで配信する。パッケージで配布しても追加のファイルが要らない。 -->
+    <!-- 画面は DLL に埋め込んで表示する。パッケージで配布しても追加のファイルが要らない。 -->
     <EmbeddedResource Include="wwwroot\**" LogicalName="SpecRipresa.Studio.wwwroot.%(Filename)%(Extension)" />
     <!-- 実行設定の保存先を、パッケージを参照したテストプロジェクトに埋め込む。 -->
     <None Include="build\SpecRipresa.Studio.targets" Pack="true" PackagePath="build\" />

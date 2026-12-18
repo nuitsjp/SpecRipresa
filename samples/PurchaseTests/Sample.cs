@@ -62,7 +62,7 @@ public static class Expected
 public static class ReviewSteps
 {
     /// <summary>amount は仕様書に表示する金額。確認には呼び出しの入力（input）を使う。</summary>
-    public static void Open(Steps<PurchaseSystem> s, long amount, Func<RequestRef> input, Func<PurchaseSystem, Observation[]>? more = null)
+    public static void Open(Steps<PurchaseSystem> s, long amount, Func<RequestRef> input)
     {
         s.Step("承認待ち一覧を開く", "メニューで「承認待ち一覧」を選ぶ。")
          .Do(x => x.Menu.OpenInbox())
@@ -76,7 +76,6 @@ public static class ReviewSteps
              Expect.Equal("申請番号", input().Number, x.Request.Number),
              Expect.Equal("品名", Sample.Item, x.Request.Item.Text),
              Expect.Equal("金額", $"{input().Amount:N0}", x.Request.Amount.Text),
-             .. more?.Invoke(x) ?? [],
              Expect.True("承認するボタン", x.Request.CanApprove),
              Expect.True("差し戻すボタン", x.Request.CanSendBack)]);
     }

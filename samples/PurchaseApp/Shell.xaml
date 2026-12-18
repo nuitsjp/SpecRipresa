@@ -9,7 +9,8 @@
       <Grid>
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
           <Border Background="#007D69" CornerRadius="8" Width="34" Height="34">
-            <Path Data="M 8,8 L 26,8 L 26,26 L 8,26 Z M 13,12 L 13,7 C 13,2 21,2 21,7 L 21,12 M 12,18 L 16,22 L 22,15"
+            <!-- 申請画面の買い物袋に対し、メニューと一覧はクリップボードのロゴにする。 -->
+            <Path Data="M 12,9 L 9,9 L 9,27 L 25,27 L 25,9 L 22,9 M 13,7 L 21,7 L 21,11 L 13,11 Z M 13,19 L 16,22 L 21,16"
                   Stroke="White" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round"/>
           </Border>
           <TextBlock Text="備品購入申請" FontSize="19" FontWeight="Bold" Margin="12,0,0,0" VerticalAlignment="Center"/>
