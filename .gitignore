@@ -6,3 +6,4 @@
 runs/
 !mock/runs/
 artifacts/
+node_modules/

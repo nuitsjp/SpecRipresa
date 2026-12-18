@@ -1,4 +1,4 @@
-// node tools/mock.mjs record で生成します。直接編集しないでください。
+// mise run mock:record で生成します。直接編集しないでください。
 const mockData = {
  "project": {
   "title": "備品購入申請",

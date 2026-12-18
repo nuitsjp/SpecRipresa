@@ -1,4 +1,5 @@
 // モック（mock/）を作る。モックは Studio と同じ画面（src/SpecRipresa.Studio/wwwroot）を、収録した実行記録で動かす。
+//   各コマンドは mise.toml のタスク（mock:record・mock:build・mock:check）から実行する。
 //   node tools/mock.mjs record  … PurchaseTests で全シナリオを実行し、仕様書と実行記録を mock/data.js と mock/runs/ に書き出す（Windows）
 //   node tools/mock.mjs build   … 画面を mock/ に写し、mock/data.js からテスト仕様書（docs/purchase.md）を作る
 //   node tools/mock.mjs check [<仕様書の JSON>]
@@ -68,7 +69,7 @@ function record() {
   rmSync("mock/runs", { recursive: true, force: true });
   for (const r of [...data.recordings, ...data.history]) cpSync(`${work}runs/${r.id}`, `mock/runs/${r.id}`, { recursive: true });
   for (const r of [...data.recordings, ...data.history]) rmSync(`mock/runs/${r.id}/record.json`);
-  writeFileSync("mock/data.js", "// node tools/mock.mjs record で生成します。直接編集しないでください。\nconst mockData = "
+  writeFileSync("mock/data.js", "// mise run mock:record で生成します。直接編集しないでください。\nconst mockData = "
     + JSON.stringify(data, null, 1) + ";\n");
   console.log(`${data.recordings.length}件の再生用の記録と、${data.history.length}件の履歴を書き出しました。`);
 }
@@ -87,11 +88,11 @@ function build(check) {
   outputs.set("docs/purchase.md", specification(context.mockData));
   if (check && process.argv[3]) {
     assert.deepEqual(JSON.parse(readFileSync(process.argv[3], "utf8")), JSON.parse(JSON.stringify(context.mockData.project)),
-      "mock/data.js の仕様書が C# の定義と異なります。node tools/mock.mjs record で記録し直してください。");
+      "mock/data.js の仕様書が C# の定義と異なります。mise run mock:record で記録し直してください。");
   }
 
   for (const [file, text] of outputs) {
-    if (check) assert.equal(readFileSync(file, "utf8").replaceAll("\r\n", "\n"), text, file + " を node tools/mock.mjs build で作り直してください。");
+    if (check) assert.equal(readFileSync(file, "utf8").replaceAll("\r\n", "\n"), text, file + " を mise run mock:build で作り直してください。");
     else writeFileSync(file, text);
   }
   // 記録が参照する画像と動画がそろっていること。
@@ -114,7 +115,7 @@ function specification({ project }) {
   const lines = [
     "# " + project.title + "のテスト仕様書",
     "",
-    "> この文書は `samples/PurchaseTests` の C# の定義から `node tools/mock.mjs record` と `node tools/mock.mjs build` で生成します。直接編集しないでください。すべて架空の申請です。",
+    "> この文書は `samples/PurchaseTests` の C# の定義から `mise run mock:record` と `mise run mock:build` で生成します。直接編集しないでください。すべて架空の申請です。",
     "",
     "- 番号は画面操作だけに付けます。「事前」「事後」「準備」の行は判定を求めない処理で、自動で実行します。結果欄の「省略」は既定の実行設定で実行しない処理です。",
     "- 機能シナリオは担当者のメニューから対象の画面を開き、メニューに戻るまでを含みます。単独実行では事前処理と事後処理をすべて実行します。",

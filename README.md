@@ -232,9 +232,9 @@ dotnet run --project samples/CounterTests -c Release -- run C-01  # 自動モー
 | ファイル | 内容 | 作り方 |
 | --- | --- | --- |
 | [mock/api.js](mock/api.js) | Studio と同じ要求に、記録を再生して応える | 手で編集する |
-| `mock/data.js`、`mock/runs/` | 仕様書（C# の定義）、再生する記録、履歴に並べる不合格の記録と、その画像と動画 | `node tools/mock.mjs record` が PurchaseTests で全シナリオを実行して書き出す |
-| `mock/index.html` などの画面 | `src/SpecRipresa.Studio/wwwroot` の写し。`index.html` には `data.js` の読み込みを加える | `node tools/mock.mjs build` |
-| [docs/purchase.md](docs/purchase.md) | テスト仕様書 | `node tools/mock.mjs build` が `mock/data.js` から作る |
+| `mock/data.js`、`mock/runs/` | 仕様書（C# の定義）、再生する記録、履歴に並べる不合格の記録と、その画像と動画 | `mise run mock:record` が PurchaseTests で全シナリオを実行して書き出す |
+| `mock/index.html` などの画面 | `src/SpecRipresa.Studio/wwwroot` の写し。`index.html` には `data.js` の読み込みを加える | `mise run mock:build` |
+| [docs/purchase.md](docs/purchase.md) | テスト仕様書 | `mise run mock:build` が `mock/data.js` から作る |
 
 ## WPF サンプルを動かす
 
@@ -248,14 +248,23 @@ dotnet run --project samples/PurchaseApp
 
 ## モックを作り直す
 
-Node.js 22 以降で、リポジトリのルートから実行します。追加のパッケージは使いません。
+ツールのバージョンとタスクは [mise.toml](mise.toml) で管理します。[mise](https://mise.jdx.dev/) を入れ、リポジトリのルートで次を実行します。Node.js と pnpm は mise が入れ、playwright-cli と http-server は pnpm が [package.json](package.json) に従って入れます。
 
 ```powershell
-node tools/mock.mjs record          # シナリオの定義を変えたら実行する（Windows、FFmpeg、画面を取得できるデスクトップが必要）
-node tools/mock.mjs build           # Studio の画面を変えたら実行する
-node tools/mock.mjs check           # mock/ の画面と docs/purchase.md が作り直したものと一致することを確かめる
-node --test tools/mock.test.mjs     # モックの実行、判定、停止、設定の保存を確かめる
+mise install          # Node.js と pnpm を入れる
+mise run install      # playwright-cli と http-server を入れる
+mise tasks            # タスクの一覧
 ```
+
+| タスク | 内容 |
+| --- | --- |
+| `mise run build` | PurchaseTests（Studio と PurchaseApp を含む）をビルドする |
+| `mise run mock:record` | シナリオの定義やアプリを変えたら実行する。全シナリオを実行して `mock/data.js` と `mock/runs/` を書き出す（Windows、FFmpeg、画面を取得できるデスクトップが必要） |
+| `mise run mock:build` | Studio の画面を変えたら実行する。画面を `mock/` に写し、`docs/purchase.md` を作る |
+| `mise run mock:check` | `mock/` の画面と仕様書が Studio の画面と C# の定義に一致することと、モックの実行・判定・停止・設定の保存を確かめる |
+| `mise run mock:serve` | モックを http://127.0.0.1:8080/ で配信する |
+
+モックをブラウザーで確かめるときは、`mise run mock:serve` を動かしたまま `pnpm exec playwright-cli open http://127.0.0.1:8080/` で開きます。playwright-cli は `file:` の URL を開けません。[.playwright/cli.config.json](.playwright/cli.config.json) では、Chrome の起動引数から `--disable-extensions` を外しています。拡張機能をポリシーで強制導入している環境では、この引数があると Chrome が起動直後に異常終了するためです。
 
 ## 公開モックを更新する
 

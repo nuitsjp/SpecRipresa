@@ -1,0 +1,34 @@
+# 開発に使うツールとタスク。タスクは `mise run <名前>` で実行する（一覧は `mise tasks`）。
+[tools]
+node = "24.22.3"
+pnpm = "12.18.0"
+
+[tasks.install]
+description = "playwright-cli などの Node.js のパッケージを入れる"
+run = "pnpm install"
+
+[tasks.build]
+description = "PurchaseTests（Studio と PurchaseApp を含む）をビルドする"
+run = "dotnet build samples/PurchaseTests -c Release --nologo"
+
+[tasks."mock:record"]
+description = "PurchaseTests で全シナリオを実行し、mock/data.js と mock/runs/ を書き出す（Windows、FFmpeg、デスクトップが必要）"
+run = "node tools/mock.mjs record"
+
+[tasks."mock:build"]
+description = "Studio の画面を mock/ に写し、docs/purchase.md を作る"
+run = "node tools/mock.mjs build"
+
+[tasks."mock:check"]
+description = "mock/ の画面と仕様書が Studio の画面と C# の定義に一致することと、モックの再生を確かめる"
+depends = ["build"]
+shell = "pwsh -NoProfile -Command"
+run = [
+  "./samples/PurchaseTests/bin/Release/net10.0-windows10.0.22621.0/PurchaseTests.exe project .generated/spec.json",
+  "node tools/mock.mjs check .generated/spec.json",
+  "node --test tools/mock.test.mjs",
+]
+
+[tasks."mock:serve"]
+description = "モックを http://127.0.0.1:8080/ で配信する（playwright-cli は file: の URL を開けないため）"
+run = "pnpm exec http-server mock -a 127.0.0.1 -p 8080 -c-1"
