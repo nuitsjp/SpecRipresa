@@ -1213,8 +1213,8 @@ async function poll() {
   $("#announce").textContent = "実行結果　" + (state.live?.status ?? "");
 }
 
-async function startRun(scenario, mode, settings) {
-  try { await api("runs", { scenario, mode, settings }); } catch (error) { return notify(error.message); }
+async function startRun(scenario, mode, settings, groups) {
+  try { await api("runs", { scenario, mode, settings, groups }); } catch (error) { return notify(error.message); }
   Object.assign(state, { tab: "spec", scenario, opened: null, following: true, selected: null, view: "after" });
   history.replaceState(null, "", "#" + scenario);
   $("#workspace").classList.remove("drawer");
@@ -1298,7 +1298,8 @@ const commands = {
   help: () => { pauseToRead(); help(); },
   start: () => startRun(state.scenario, state.mode),
   // 再実行では記録時のモードと実行設定を使う。
-  rerun: () => startRun(record.scenario, record.mode, record.calls.map(c => c.settings)),
+  // 再実行は記録時のモード、実行設定、グループを使う（分類は現在の設定）。
+  rerun: () => startRun(record.scenario, record.mode, record.calls.map(c => c.settings), record.calls.flatMap(c => c.steps.map(s => s.group))),
   stop: stopDialog,
   end: () => { stopping = true; modal.close(); api("runs/current/stop", {}); },
   pause: () => api("runs/current/pause", {}).catch(error => notify(error.message)),
