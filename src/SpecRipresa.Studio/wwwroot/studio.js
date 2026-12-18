@@ -301,7 +301,8 @@ function verificationRow(db, detail) {
     </th>
     <td>${esc(db.expected)}</td>
     <td>${status}${comparison ? `<p>${count ? "差分 " + count + "件" : "全件一致"}</p>` : ""}
-    ${asking ? checkChoices() : db.judgment ? `<p>目視　${db.judgment.passed ? "合格" : "不合格"}</p>` : ""}</td>
+    ${asking ? checkChoices() : db.judgment ? `<p>目視　${db.judgment.passed ? "合格" : "不合格"}</p>` : ""}
+    ${!detail && !selected && phase === "read" && referenceOf(record.scenario) ? `<button class="values-link" data-action="database">比較例を見る${icon("right", 12)}</button>` : ""}</td>
   </tr>
   ${db.judgment?.comment && (detail || selected) ? `<tr class="comment-row"><td colspan="4">判定コメント　${esc(db.judgment.comment)}</td></tr>` : ""}
   </tbody>`;
@@ -671,13 +672,19 @@ function tableDetail(table, onlyChanges) {
   </section>`;
 }
 
+// 表示する DB 照合。実行前は参照記録の照合結果をプレビューとして示す。
+function databaseOf() {
+  const reference = phase === "read" ? referenceOf(record.scenario) : null;
+  return (reference && rows(reference).find(row => row.db)?.item) ?? rowOf("database").item;
+}
+
 function renderDatabase() {
   const panel = $("#database");
-  const db = rowOf("database").item;
+  const db = databaseOf();
   const comparison = db.comparison;
   const enlarged = $("#viewer").classList.contains("enlarged");
   const head = `<div class="panel-heading">
-    <h2>${icon("database", 18)}${comparison ? "DB照合結果" : "DB照合"}</h2>
+    <h2>${icon("database", 18)}${phase === "read" ? "DB照合プレビュー" : comparison ? "DB照合結果" : "DB照合"}</h2>
     <div class="spacer"></div>
     ${busy() ? "" : button("screen", "画面に戻る", "monitor", "quiet")}
     ${iconButton("expand", "expand", enlarged ? "元の大きさに戻す" : "画面を拡大")}
@@ -1231,7 +1238,7 @@ function select(key) {
   state.view = key === "database" ? "database" : moving ? "movie" : "after";
   if (moving) seekTo(key);
   if (state.view === "database") {
-    const comparison = rowOf("database").item.comparison;
+    const comparison = databaseOf().comparison;
     Object.assign(state, { tableFilter: "all", rowFilter: "", differencesOnly: Boolean(comparison && differences(comparison)) });
   }
   draw(true);
