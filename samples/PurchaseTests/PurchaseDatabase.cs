@@ -69,7 +69,7 @@ public sealed class PurchaseDatabase(string path)
     }
 
     private void Submitted() => Execute("""
-        INSERT INTO PurchaseRequest VALUES($n, $applicant, $item, $amount, $purpose, '承認待ち', NULL, NULL, $reviewer);
+        INSERT INTO PurchaseRequest VALUES($n, $applicant, $item, $amount, $purpose, '承認待ち', NULL, NULL, $reviewer, date('now', 'localtime', '+5 days'));
         INSERT INTO RequestHistory VALUES($n, 1, '下書き作成', $applicant, '下書き', $amount);
         INSERT INTO RequestHistory VALUES($n, 2, '申請', $applicant, '承認待ち', $amount);
         INSERT INTO Notification VALUES($n, 'N-01', '申請受付', $applicant, '送信済み');

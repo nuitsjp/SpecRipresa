@@ -31,7 +31,7 @@ public sealed class ApproveRequest(long amount) : Feature<PurchaseSystem, Reques
 
     protected override void Steps(Steps<PurchaseSystem> s)
     {
-        ReviewSteps.Open(s, amount, () => Input, x => [Expect.Equal("見積金額", $"見積金額　{Input.Amount:N0} 円", x.Request.Message)]);
+        ReviewSteps.Open(s, amount, () => Input);
         s.Step("申請を承認する", "森 健太が「承認する」を押す。")
          .Do(x => x.Request.Approve())
          .Expect($"{amount:N0}円で承認済みになり、決裁ボタンが消える。", x => [

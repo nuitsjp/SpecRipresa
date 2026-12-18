@@ -36,15 +36,13 @@ public partial class PurchaseView : UserControl
         Error.Text = screen.Error;
     }
 
-    /// <summary>登録済みの申請を DB から開く。承認待ちの申請を承認者が開いたときは、照合用の見積金額を示す。</summary>
+    /// <summary>登録済みの申請を DB から開く。</summary>
     internal void Open(string number, bool applicant)
     {
         var detail = db!.Find(number);
         this.number = number;
         LoadScreen(new(applicant ? "申請者" : "承認者", detail.Status, detail.ItemName,
             detail.Amount.ToString(CultureInfo.InvariantCulture), detail.Purpose, detail.Reason ?? "", ""));
-        if (applicant || detail.Status != "承認待ち") return;
-        Message.Text = detail.Quote is { } quote ? $"見積金額　{quote:N0} 円" : "見積書が登録されていません。";
     }
 
     /// <summary>保存済みの下書きを開く。</summary>
