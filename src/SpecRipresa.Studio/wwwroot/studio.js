@@ -375,8 +375,8 @@ const timeText = value => {
   const total = Math.max(0, Math.floor(value || 0));
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 };
-// 動画の区切り。番号の付いた手順ごとに、その開始から次の手順の開始まで。最初の手順より前は事前処理。
-const chaptersOf = r => rows(r).filter(row => row.step && row.item.start != null)
+// 動画の区切り。手順と呼び出しの間のアカウント切り替えごとに、その開始から次の区切りの開始まで。最初の区切りより前は事前処理。
+const chaptersOf = r => rows(r).filter(row => row.item.start != null)
   .map((row, i, list) => ({ key: row.key, start: row.item.start, end: list[i + 1]?.item.start ?? Infinity }));
 
 function renderPlayer() {
@@ -396,7 +396,9 @@ function renderPlayer() {
   const moving = state.view === "movie" && Boolean(reference);
   const shownView = moving ? "movie" : item[state.view] ? state.view : item.after ? "after" : "before";
   const file = moving ? null : item[shownView];
-  $("#viewTitle").textContent = busy() ? "実行画面" : "画面プレビュー";
+  // 現在の実行設定では省略するアカウント切り替えも、参照記録の画面を参考に表示する。
+  const skipped = reference && rowOf(state.selected)?.item.enabled === false && (item.before || item.after);
+  $("#viewTitle").textContent = busy() ? "実行画面" : skipped ? "参考画面（省略）" : "画面プレビュー";
   $("#viewModes").hidden = !busy() && !reference;
   for (const tab of $$("[data-view]")) {
     tab.hidden = tab.dataset.view === "movie" && !reference;
@@ -436,7 +438,7 @@ function renderTransport(reference) {
   const first = chapters[0]?.start ?? length;
   $("#chapters").innerHTML = `<i style="flex:${first}"></i>` +
     chapters.map(c => `<i style="flex:${Math.min(c.end, length || c.end) - c.start}"></i>`).join("");
-  const keys = rows(record).filter(row => row.step).map(row => row.key);
+  const keys = stepKeys();
   const i = keys.indexOf(state.selected);
   $('[data-action="prev"]').disabled = i <= 0;
   $('[data-action="next"]').disabled = i < 0 || i === keys.length - 1;
@@ -548,7 +550,7 @@ function renderEvidence(panel) {
       <dl><dt>期待値</dt><dd>${esc(mismatch.expected)}</dd><dt>実際</dt><dd>${esc(mismatch.actual)}</dd></dl></div>` : "";
   const comment = item.judgment?.comment ? `<p class="review-note${item.judgment.passed ? "" : " rejected"}"><b>判定コメント</b>${esc(item.judgment.comment)}</p>` : "";
   const proofs = [["before", "操作前"], ["after", "操作後"]].filter(([k]) => item[k]);
-  if (row.step && call.movie) proofs.push(["movie", icon("film", 14) + "動画"]);
+  if ((row.step || item.start != null) && call.movie) proofs.push(["movie", icon("film", 14) + "動画"]);
   const media = proofs.length ? `<div class="evidence-tools">
       <div class="switch" role="group" aria-label="証跡の表示">${proofs.map(([k, label]) => `<button data-proof="${k}">${label}</button>`).join("")}</div>
       <button class="zoom-proof" title="拡大" aria-label="拡大">${icon("expand", 16)}</button>
@@ -1207,7 +1209,7 @@ function openScenario(id) {
 
 function select(key) {
   if (busy()) return;
-  const moving = state.view === "movie" && key.startsWith("step-");
+  const moving = state.view === "movie" && key !== "database";
   state.selected = key;
   state.view = key === "database" ? "database" : moving ? "movie" : "after";
   if (moving) seekTo(key);
@@ -1382,8 +1384,14 @@ document.addEventListener("keydown", event => {
 });
 
 // 番号の付いた手順を前後に移る。
+// 前後の手順で移る行。番号の付いた手順と、画面を記録した呼び出しの間のアカウント切り替え。
+function stepKeys() {
+  const source = phase === "read" ? referenceOf(record.scenario) ?? record : record;
+  return rows(source).filter(row => row.step || row.item.start != null).map(row => row.key);
+}
+
 function stepBy(delta) {
-  const keys = rows(record).filter(row => row.step).map(row => row.key);
+  const keys = stepKeys();
   const i = keys.indexOf(state.selected);
   if (i >= 0 && keys[i + delta]) select(keys[i + delta]);
 }

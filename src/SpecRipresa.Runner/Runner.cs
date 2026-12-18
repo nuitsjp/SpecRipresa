@@ -86,6 +86,21 @@ public static class Runner
             }
         }
 
+        // 呼び出しの間のアカウント切り替え。手順と同じく前後の画像と動画の区間を残す。
+        void Switch(ProcedureRecord r, string name, Action run, string failure)
+        {
+            string before = name + "-before.png", after = name + "-after.png";
+            recorder!.Restore();
+            recorder.SaveStill(File(before));
+            Update(() => { r.Start = recorder.Seconds; r.Before = before; });
+            long operated = Stopwatch.GetTimestamp();
+            try { Procedure(r, run, failure); }
+            finally { Update(() => r.End = recorder.Seconds); }
+            recorder.WaitForChange(operated);
+            recorder.SaveStill(File(after));
+            Update(() => { r.After = after; r.End = recorder.Seconds; });
+        }
+
         void Condition(ProcedureRecord r, Check<TSystem> check, string failure)
         {
             Observation[] observations;
@@ -142,7 +157,9 @@ public static class Runner
                     Update(() => skipped.Time = DateTimeOffset.Now);
                     continue;
                 }
-                Procedure(r.Before[i], () => preparation.Run(system), $"{name}事前処理「{preparation.Title}」を実行できませんでした。");
+                string failure = $"{name}事前処理「{preparation.Title}」を実行できませんでした。";
+                if (preparation.Kind == "account" && index > 0) Switch(r.Before[i], $"c{index}-account", () => preparation.Run(system), failure);
+                else Procedure(r.Before[i], () => preparation.Run(system), failure);
             }
             Condition(r.Before[^1], feature.Given, $"{name}前提条件を満たしていません。");
 
@@ -286,6 +303,12 @@ public static class Runner
                 if (s.Before != null) System.IO.File.Delete(File(s.Before));
                 if (s.After != null) System.IO.File.Delete(File(s.After));
                 Update(() => s.Before = s.After = null);
+            }
+            foreach (var p in call.Before)
+            {
+                if (p.Before != null) System.IO.File.Delete(File(p.Before));
+                if (p.After != null) System.IO.File.Delete(File(p.After));
+                Update(() => p.Before = p.After = null);
             }
         }
         recorder?.Dispose();

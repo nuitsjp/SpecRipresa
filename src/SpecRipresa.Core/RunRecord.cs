@@ -134,6 +134,15 @@ public sealed class ProcedureRecord(string kind, string title)
 
     /// <summary>実行または省略した日時。</summary>
     public DateTimeOffset? Time { get; set; }
+
+    /// <summary>
+    /// 2件目以降の呼び出しでのアカウント切り替えだけが持つ、切り替え前後の画像と録画全体での秒数。
+    /// 手順と同じく画像と動画で確認できるようにし、手順番号と目視判定の対象からは外す。
+    /// </summary>
+    public string? Before { get; set; }
+    public string? After { get; set; }
+    public double? Start { get; set; }
+    public double? End { get; set; }
 }
 
 public sealed class StepRecord(int number, string title, string action, string expected, string? group)
