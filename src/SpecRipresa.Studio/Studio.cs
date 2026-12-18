@@ -10,6 +10,8 @@ internal sealed class Studio<TSystem>(string title, List<ScenarioPlan<TSystem>> 
     private readonly object gate = new();
     private RunRecord? current;
     private CancellationTokenSource? stop;
+    // 実行中の一時停止。リセットすると Runner が次の区切りで止まる。
+    private readonly ManualResetEventSlim resume = new(true);
     private (string Target, TaskCompletionSource<Judgment> Answer)? waiting;
 
     /// <summary>実行の開始（true）と終了（false）。実行スレッドから通知する。</summary>
@@ -34,6 +36,8 @@ internal sealed class Studio<TSystem>(string title, List<ScenarioPlan<TSystem>> 
         ("POST", "runs") => Start(Read<StartRequest>(body)),
         ("POST", "runs/current/judgment") => Judge(Read<JudgeRequest>(body)),
         ("POST", "runs/current/stop") => Cancel(),
+        ("POST", "runs/current/pause") => Pause(true),
+        ("POST", "runs/current/resume") => Pause(false),
         _ => new(404)
     };
 
@@ -113,12 +117,13 @@ internal sealed class Studio<TSystem>(string title, List<ScenarioPlan<TSystem>> 
             var plan = settings.Apply(found).With(request.Settings);
             var record = Runner.Create(plan, request.Mode, runs);
             var cancel = new CancellationTokenSource();
+            resume.Set();
             current = record;
             stop = cancel;
             new Thread(() =>
             {
                 Running?.Invoke(true);
-                try { Runner.Run(record, plan, factory, Path.Combine(runs, record.Id!), Wait, cancel.Token); }
+                try { Runner.Run(record, plan, factory, Path.Combine(runs, record.Id!), Wait, cancel.Token, resume: resume); }
                 finally { Running?.Invoke(false); }
             })
             {
@@ -145,6 +150,12 @@ internal sealed class Studio<TSystem>(string title, List<ScenarioPlan<TSystem>> 
             waiting = null;
             w.Answer.SetResult(new(request.Passed, string.IsNullOrWhiteSpace(request.Comment) ? null : request.Comment.Trim()));
         }
+        return new(200);
+    }
+
+    private Reply Pause(bool paused)
+    {
+        if (paused) resume.Reset(); else resume.Set();
         return new(200);
     }
 

@@ -28,8 +28,8 @@ const state = {
   mode: "auto", selected: null, view: "after", rendered: "", tableFilter: "all", differencesOnly: false, rowFilter: ""
 };
 let record;
-let phase = "read"; // read / running / waiting / review
-const busy = () => phase === "running" || phase === "waiting";
+let phase = "read"; // read / running / paused / waiting / review
+const busy = () => ["running", "paused", "waiting"].includes(phase);
 let toastTimer;
 
 function notify(message) {
@@ -99,7 +99,7 @@ function draw(force = true, scroll = force) {
     return historyPage();
   }
   record = shown();
-  phase = running(record) ? (record.waiting ? "waiting" : "running") : record.status ? "review" : "read";
+  phase = running(record) ? (record.waiting ? "waiting" : record.paused ? "paused" : "running") : record.status ? "review" : "read";
   if (busy()) {
     const key = followKey(record);
     if (key !== state.selected) {
@@ -185,7 +185,9 @@ function renderHeading() {
   let controls;
   if (busy()) {
     controls = `<span class="mode-text" title="${modeLabel[record.mode]}">${icon(record.mode === "guided" ? "people" : "auto")}</span>` +
-      (phase === "waiting" ? `<span class="checking">${icon("eye")}判定待ち</span>` : '<span class="live">実行中</span>') +
+      (phase === "waiting" ? `<span class="checking">${icon("eye")}判定待ち</span>` :
+        phase === "paused" ? button("resume", "再開", "play", "primary") :
+        record.mode === "guided" ? button("pause", "一時停止", "pause", "primary") : '<span class="live">実行中</span>') +
       iconButton("stop", "stop", "実行を中断");
   } else if (phase === "review") {
     controls = iconButton("export", "download", "結果を保存") + button("rerun", "再実行", "reset", "primary", other);
@@ -241,7 +243,8 @@ function badge(status, compact) {
 function resultCell(key, item, selected, detail) {
   if (!detail && record.waiting === key) return checkChoices();
   if (!item.status) {
-    if (phase === "running" && activeKey(record) === key) return `<span class="state active">${icon("play", 14)}実行中</span>`;
+    if ((phase === "running" || phase === "paused") && activeKey(record) === key)
+      return `<span class="state active">${icon("play", 14)}${phase === "paused" ? "一時停止" : "実行中"}</span>`;
     return '<span class="idle-mark" title="未実行" aria-label="未実行">—</span>';
   }
   const compact = item.status === "ok" && !detail && !selected;
@@ -1058,7 +1061,11 @@ function select(key) {
   draw(true);
 }
 
+// 中断を確かめている間は実行を止め、キャンセルしたら続ける。
 function stopDialog() {
+  const pausing = phase === "running";
+  if (pausing) commands.pause();
+  modal.addEventListener("close", () => { if (pausing && !stopping) commands.resume(); stopping = false; }, { once: true });
   openDialog("テストを中断しますか？", `<div class="dialog-body">
     <p>ここまでの結果を「中断」として履歴に残します。${phase === "waiting" ? "記録前の判定とコメントは保存されません。" : ""}</p></div>
     <div class="dialog-actions">${button("close", "キャンセル", "")}${button("end", "中断する", "stop", "danger")}</div>`);
@@ -1069,6 +1076,9 @@ function judge(verdict) {
   const comment = $("#comment")?.value.trim() ?? "";
   api("runs/current/judgment", { target: record.waiting, passed: verdict === "ok", comment }).catch(error => notify(error.message));
 }
+
+let stopping = false;
+const pauseToRead = () => { if (phase === "running" && record.mode === "guided") commands.pause(); };
 
 const commands = {
   show: () => {
@@ -1099,12 +1109,16 @@ const commands = {
   },
   flow: () => openFlow(rowOf(state.selected)?.c ?? 0),
   close: () => modal.close(),
-  detail: info, help,
+  // 伴走モードで使い方や仕様の詳細を開いたら、読んでいる間は実行を止める。
+  detail: () => { pauseToRead(); info(); },
+  help: () => { pauseToRead(); help(); },
   start: () => startRun(state.scenario, state.mode),
   // 再実行では記録時のモードと実行設定を使う。
   rerun: () => startRun(record.scenario, record.mode, record.calls.map(c => c.settings)),
   stop: stopDialog,
-  end: () => { modal.close(); api("runs/current/stop", {}); },
+  end: () => { stopping = true; modal.close(); api("runs/current/stop", {}); },
+  pause: () => api("runs/current/pause", {}).catch(error => notify(error.message)),
+  resume: () => api("runs/current/resume", {}).catch(error => notify(error.message)),
   export: () => {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([JSON.stringify(record, null, 2)], { type: "application/json" }));

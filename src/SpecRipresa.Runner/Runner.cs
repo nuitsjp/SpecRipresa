@@ -33,7 +33,7 @@ public static class Runner
     }
 
     public static void Run<TSystem>(RunRecord record, ScenarioPlan<TSystem> plan, ISystemFactory<TSystem> factory,
-        string directory, Judge? judge, CancellationToken token, bool keepEvidence = false)
+        string directory, Judge? judge, CancellationToken token, bool keepEvidence = false, ManualResetEventSlim? resume = null)
     {
         void Update(Action change) { lock (record) change(); }
         string File(string name) => System.IO.Path.Combine(directory, name);
@@ -44,6 +44,21 @@ public static class Runner
         int current = -1;                              // 実行中の呼び出し。最後まで進めば -1
         var cleaned = new bool[plan.Calls.Count];      // 事後処理を実行した（または試みた）呼び出し
         foreach (var call in plan.Calls) call.Output.Clear();
+
+        // 一時停止中（resume がリセットされている間）は、次の手順や事前処理に進まずに待つ。
+        void Checkpoint()
+        {
+            token.ThrowIfCancellationRequested();
+            if (resume == null || resume.IsSet) return;
+            recorder?.Pause();
+            Update(() => record.Paused = true);
+            try { resume.Wait(token); }
+            finally
+            {
+                Update(() => record.Paused = false);
+                recorder?.Resume();
+            }
+        }
 
         Judgment Wait(string target)
         {
@@ -109,7 +124,7 @@ public static class Runner
 
             for (int i = 0; i < call.Setups.Count; i++)
             {
-                token.ThrowIfCancellationRequested();
+                Checkpoint();
                 var setup = call.Setups[i];
                 Procedure(r.Setups[i], () => setup.Run(system), $"準備「{setup.Title}」を実行できませんでした。");
             }
@@ -119,7 +134,7 @@ public static class Runner
 
             for (int i = 0; i < feature.Preparations.Count; i++)
             {
-                token.ThrowIfCancellationRequested();
+                Checkpoint();
                 var preparation = feature.Preparations[i];
                 if (!r.Before[i].Enabled) continue;
                 Procedure(r.Before[i], () => preparation.Run(system), $"{name}事前処理「{preparation.Title}」を実行できませんでした。");
@@ -128,7 +143,7 @@ public static class Runner
 
             for (int i = 0; i < feature.Steps.Count; i++)
             {
-                token.ThrowIfCancellationRequested();
+                Checkpoint();
                 var step = feature.Steps[i];
                 var s = r.Steps[i];
                 string before = $"{s.Number:00}-before.png", after = $"{s.Number:00}-after.png";
