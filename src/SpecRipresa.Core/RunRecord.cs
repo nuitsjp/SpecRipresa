@@ -27,6 +27,15 @@ public sealed class RunRecord
     /// <summary>伴走モードで判定を待っている行。"step-3" または "database"。</summary>
     public string? Waiting { get; set; }
 
+    /// <summary>一時停止中。手順や事前処理の区切りで止まり、その間は録画しない。</summary>
+    public bool Paused { get; set; }
+
+    /// <summary>
+    /// 実行全体の動画。証跡をすべて残した実行（--keep-evidence）だけにある。手順の Start・End はこの動画の秒数で、
+    /// Studio は仕様書のプレビュー（手順ごとの画面と動画）にこの記録を使う。
+    /// </summary>
+    public string? Movie { get; set; }
+
     public required List<CallRecord> Calls { get; init; }
 
     public static RunRecord From<TSystem>(ScenarioPlan<TSystem> plan)
@@ -53,6 +62,9 @@ public sealed class CallRecord
     public required string Scenario { get; init; }
     public required string Title { get; init; }
     public required string[] Path { get; init; }
+
+    /// <summary>業務の実行設定で表に出す短い名前。</summary>
+    public string? Short { get; init; }
 
     /// <summary>この呼び出しに使う実行設定。</summary>
     public required CallSettings Settings { get; init; }
@@ -82,11 +94,11 @@ public sealed class CallRecord
         var verified = call.VerifyDatabase ? feature.Steps.FirstOrDefault(s => s.Database != null) : null;
         return new()
         {
-            Scenario = feature.Id, Title = feature.Title, Path = feature.Path, InputText = call.Input, Settings = call.Settings,
+            Scenario = feature.Id, Title = feature.Title, Short = feature.Short, Path = feature.Path, InputText = call.Input, Settings = call.Settings,
             Setups = [.. call.Setups.Select(s => new ProcedureRecord("prepare", s.Title) { Expected = s.Expected })],
             Before =
             [
-                .. feature.Preparations.Select(p => new ProcedureRecord(p.Kind, p.Title) { Enabled = call.Enabled(p) }),
+                .. feature.Preparations.Select(p => new ProcedureRecord(p.Kind, p.Title) { Person = p.Person, Enabled = call.Enabled(p) }),
                 new("given", feature.Given.Text)
             ],
             Steps = [.. feature.Steps.Select(s => new StepRecord(s.Number + offset, s.Title, s.Action, s.Expected, s.Group))],
@@ -110,12 +122,27 @@ public sealed class ProcedureRecord(string kind, string title)
     /// <summary>業務の準備で表示する内容。</summary>
     public string? Expected { get; init; }
 
+    /// <summary>アカウント切り替えの相手。</summary>
+    public string? Person { get; init; }
+
     /// <summary>実行設定で省略した処理は false。</summary>
     public bool Enabled { get; init; } = true;
 
     public string? Status { get; set; }
     public Observation[]? Observations { get; set; }
     public string? Error { get; set; }
+
+    /// <summary>実行または省略した日時。</summary>
+    public DateTimeOffset? Time { get; set; }
+
+    /// <summary>
+    /// 2件目以降の呼び出しでのアカウント切り替えだけが持つ、切り替え前後の画像と録画全体での秒数。
+    /// 手順と同じく画像と動画で確認できるようにし、手順番号と目視判定の対象からは外す。
+    /// </summary>
+    public string? Before { get; set; }
+    public string? After { get; set; }
+    public double? Start { get; set; }
+    public double? End { get; set; }
 }
 
 public sealed class StepRecord(int number, string title, string action, string expected, string? group)
@@ -133,6 +160,9 @@ public sealed class StepRecord(int number, string title, string action, string e
     public string? After { get; set; }
     public double? Start { get; set; }
     public double? End { get; set; }
+
+    /// <summary>操作と確認を終えた日時。</summary>
+    public DateTimeOffset? Time { get; set; }
 }
 
 public sealed class DatabaseRecord(int afterStep, string title, string expected)
@@ -145,4 +175,8 @@ public sealed class DatabaseRecord(int afterStep, string title, string expected)
     public Judgment? Judgment { get; set; }
 }
 
-public sealed record Judgment(bool Passed, string? Comment);
+/// <summary>目視判定。Time は判定を受け取った日時。</summary>
+public sealed record Judgment(bool Passed, string? Comment)
+{
+    public DateTimeOffset? Time { get; init; }
+}

@@ -24,6 +24,9 @@ public abstract class Feature<TSystem, TInput, TOutput> : IScenario<TSystem>
     public abstract string[] Path { get; }
     public abstract string Goal { get; }
 
+    /// <summary>業務の実行設定で表に出す短い名前。null なら Title を使う。</summary>
+    public virtual string? Short => null;
+
     /// <summary>実行中の呼び出しの入力。手順の処理から参照する。</summary>
     protected TInput Input { get; private set; } = default!;
 
@@ -51,7 +54,7 @@ public abstract class Feature<TSystem, TInput, TOutput> : IScenario<TSystem>
         return new FeaturePlan<TSystem>(
             Id, Title, Path, preparations.Items, new(given.Text, s => given.Check(s, Input)),
             steps.Items, new(then.Text, s => then.Check(s, Input)), s => then.Output(s, Input), cleanups.Items,
-            input => Input = (TInput)input!);
+            input => Input = (TInput)input!, Short);
     }
 
     /// <summary>単独実行の定義。事前処理と事後処理をすべて行い、DB 照合も行う。</summary>
@@ -209,7 +212,8 @@ public sealed record FeaturePlan<TSystem>(
     Check<TSystem> Then,
     Func<TSystem, object?> Output,
     IReadOnlyList<Preparation<TSystem>> Cleanups,
-    Action<object?> Bind)
+    Action<object?> Bind,
+    string? Short = null)
 {
     /// <summary>分類と手順のグループを置き換えた定義。null の項目は変えない。空欄のグループはグループなしにする。</summary>
     public FeaturePlan<TSystem> WithLayout(string[]? path, string?[]? groups)
@@ -231,8 +235,8 @@ public sealed record FeaturePlan<TSystem>(
 
 public sealed record Check<TSystem>(string Text, Func<TSystem, Observation[]> Run);
 
-/// <summary>事前処理・事後処理。番号を付けず、目視判定もしない。</summary>
-public sealed record Preparation<TSystem>(string Kind, string Title, Action<TSystem> Run);
+/// <summary>事前処理・事後処理。番号を付けず、目視判定もしない。Person はアカウント切り替えの相手。</summary>
+public sealed record Preparation<TSystem>(string Kind, string Title, Action<TSystem> Run, string? Person = null);
 
 /// <summary>業務の準備。呼び出しの間に行う DB 登録など。</summary>
 public sealed record Setup<TSystem>(string Title, string Expected, Action<TSystem> Run);
@@ -242,7 +246,7 @@ public sealed class Preparations<TSystem>
     internal List<Preparation<TSystem>> Items { get; } = [];
 
     public void InitializeDatabase(Action<TSystem> run) => Items.Add(new("initialize", "DBを初期化する", run));
-    public void SwitchAccount(string person, Action<TSystem> run) => Items.Add(new("account", person + "に切り替える", run));
+    public void SwitchAccount(string person, Action<TSystem> run) => Items.Add(new("account", person + "に切り替える", run, person));
     public void Run(string title, Action<TSystem> run) => Items.Add(new("cleanup", title, run));
 }
 

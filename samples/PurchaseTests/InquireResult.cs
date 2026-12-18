@@ -8,6 +8,7 @@ public sealed class InquireResult(long amount) : Feature<PurchaseSystem, Request
     public InquireResult() : this(Sample.Amount) { }
 
     public override string Id => "F-08";
+    public override string? Short => "結果照会";
     public override string Title => "申請者が承認結果を照会する";
     public override string[] Path => ["備品購入", "申請状況照会"];
     public override string Goal => "承認された申請を一覧から開き、申請番号と決裁金額が正しく、内容を編集できないことを確かめる。";

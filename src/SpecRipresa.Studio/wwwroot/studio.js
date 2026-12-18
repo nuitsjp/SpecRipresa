@@ -13,8 +13,8 @@ const dateText = value => value ? new Date(value).toLocaleString("ja-JP", {
 const modeLabel = { guided: "伴走モード", auto: "自動モード" };
 const statusKey = { 合格: "ok", 不合格: "ng", エラー: "ng", 中断: "stopped" };
 const statusText = { ok: "合格", ng: "不合格", stopped: "中断" };
-const kindName = { prepare: "準備", initialize: "DB初期化", account: "アカウント切り替え", given: "前提条件", then: "事後条件", cleanup: "データ削除" };
-const flowLabels = { ok: "完了", ng: "不合格", skip: "省略", idle: "未実行", active: "実行中", auto: "自動実行" };
+const kindName = { prepare: "準備", initialize: "DB初期化", account: "アカウント切り替え", given: "前提条件", then: "事後条件", cleanup: "事後処理" };
+const flowLabels = { ok: "完了", ng: "不合格", skip: "省略", idle: "未実行", stopped: "中断", auto: "自動実行" };
 const modal = $("#modal");
 const folderState = new Map();
 const running = r => r?.status === "実行中";
@@ -28,8 +28,8 @@ const state = {
   mode: "auto", selected: null, view: "after", rendered: "", tableFilter: "all", differencesOnly: false, rowFilter: ""
 };
 let record;
-let phase = "read"; // read / running / waiting / review
-const busy = () => phase === "running" || phase === "waiting";
+let phase = "read"; // read / running / paused / waiting / review
+const busy = () => ["running", "paused", "waiting"].includes(phase);
 let toastTimer;
 
 function notify(message) {
@@ -63,12 +63,13 @@ function pathOf(id) {
   return levels.map((name, i) => ({ name, value: paths[id][i] })).filter(f => f.value);
 }
 
-// 開いた記録の最初の選択。結果では最初の不合格の手順、なければ停止理由か最後に実行した手順。
+// 開いた記録の最初の選択。結果では停止した処理の停止理由、DB 照合の差分か不合格、最初の不合格の手順、最後に実行した手順の順。
 function initialSelection(r) {
   Object.assign(state, { tableFilter: "all", rowFilter: "", view: "after" });
   const judged = rows(r).filter(row => row.step || row.db);
-  const failed = judged.find(row => row.item.status === "ng");
-  if (r.status && !failed && r.failure && r.status !== "中断" && failedProcedure(r)) {
+  const db = judged.find(row => row.db)?.item;
+  const failed = db && (db.status === "ng" || (db.comparison && differences(db.comparison))) ? judged.find(row => row.db) : judged.find(row => row.item.status === "ng");
+  if (r.status && r.status !== "中断" && failedProcedure(r)) {
     state.selected = failedProcedure(r).key;
     state.view = "failure";
     return;
@@ -99,7 +100,7 @@ function draw(force = true, scroll = force) {
     return historyPage();
   }
   record = shown();
-  phase = running(record) ? (record.waiting ? "waiting" : "running") : record.status ? "review" : "read";
+  phase = running(record) ? (record.waiting ? "waiting" : record.paused ? "paused" : "running") : record.status ? "review" : "read";
   if (busy()) {
     const key = followKey(record);
     if (key !== state.selected) {
@@ -185,7 +186,9 @@ function renderHeading() {
   let controls;
   if (busy()) {
     controls = `<span class="mode-text" title="${modeLabel[record.mode]}">${icon(record.mode === "guided" ? "people" : "auto")}</span>` +
-      (phase === "waiting" ? `<span class="checking">${icon("eye")}判定待ち</span>` : '<span class="live">実行中</span>') +
+      (phase === "waiting" ? `<span class="checking">${icon("eye")}判定待ち</span>` :
+        phase === "paused" ? button("resume", "再開", "play", "primary") :
+        record.mode === "guided" ? button("pause", "一時停止", "pause", "primary") : '<span class="live">実行中</span>') +
       iconButton("stop", "stop", "実行を中断");
   } else if (phase === "review") {
     controls = iconButton("export", "download", "結果を保存") + button("rerun", "再実行", "reset", "primary", other);
@@ -202,6 +205,9 @@ function renderHeading() {
   $("#editGroups").hidden = phase !== "read";
 }
 
+// DB 照合の差分で、後続の手順に進まずに終わったか。
+const dbStopped = r => rows(r).some(row => row.step && !row.item.status) && rows(r).some(row => row.db && row.item.comparison && differences(row.item.comparison));
+
 function stopReason(r) {
   const stopped = failedProcedure(r);
   return stopped ? `${r.calls[stopped.c].scenario}　${kindName[stopped.item.kind]}で停止` : "停止理由";
@@ -213,8 +219,8 @@ function runBanner() {
   const count = db && differences(db.comparison);
   return `<div class="run-banner">
     <strong class="badge ${status}" title="${dateText(record.startedAt)}　${modeLabel[record.mode]}">${esc(record.status)}</strong>
-    ${db ? `<button data-action="database" class="db-jump ${count || db.status === "ng" ? "ng" : ""}">${icon("database", 14)}DB照合　${count ? "差分 " + count + "件" : "全件一致"}${icon("right", 13)}</button>` : ""}
-    ${record.failure && record.status !== "中断" ? `<button type="button" class="flow-error" data-action="failure">${esc(stopReason(record))}${icon("right", 13)}</button>` : ""}
+    ${db ? `<button data-action="database" class="db-jump ${count || db.status === "ng" ? "ng" : ""}">${icon("database", 14)}DB照合${count && dbStopped(record) ? "で停止" : ""}　${count ? "差分 " + count + "件" : "全件一致"}${icon("right", 13)}</button>` : ""}
+    ${failedProcedure(record) ? `<button type="button" class="flow-error" data-flow="${failedProcedure(record).key}">${esc(stopReason(record))}${icon("right", 13)}</button>` : ""}
   </div>`;
 }
 
@@ -241,32 +247,41 @@ function badge(status, compact) {
 function resultCell(key, item, selected, detail) {
   if (!detail && record.waiting === key) return checkChoices();
   if (!item.status) {
-    if (phase === "running" && activeKey(record) === key) return `<span class="state active">${icon("play", 14)}実行中</span>`;
+    if ((phase === "running" || phase === "paused") && activeKey(record) === key)
+      return `<span class="state active">${icon("play", 14)}${phase === "paused" ? "一時停止" : "実行中"}</span>`;
     return '<span class="idle-mark" title="未実行" aria-label="未実行">—</span>';
   }
   const compact = item.status === "ok" && !detail && !selected;
   const mismatch = (item.observations ?? []).find(o => !matched(o));
-  const actual = item.error ?? (mismatch ? `${mismatch.name}　${mismatch.actual}` : item.judgment?.passed === false ? "目視判定　不合格" : "");
-  return `${badge(item.status, compact)}
+  const first = item.observations?.[0];
+  const actual = item.error ?? (mismatch ? `${mismatch.name}　${mismatch.actual}` : first ? `${first.name}　${first.actual}` : "");
+  const label = item.status === "ok" ? "合格" : "不合格";
+  const link = phase === "review" && !detail
+    ? `<button class="result-link" data-record="${key}" title="結果の詳細" aria-label="手順 ${item.number}　${label}の詳細">${badge(item.status, compact)}${icon("right", 13)}</button>`
+    : badge(item.status, compact);
+  return `${link}
     ${!compact && actual ? `<p class="actual">${esc(actual)}</p>` : ""}
     ${!automated(item) ? '<p class="failed">自動確認失敗</p>' : ""}
     ${detail && item.judgment?.comment ? `<p>判定コメント　${esc(item.judgment.comment)}</p>` : ""}`;
 }
 
-function procedureState(key, item) {
-  const status = item.status ?? (item.enabled === false ? "skip" : phase === "running" && activeKey(record) === key ? "active" : record.status ? "idle" : "auto");
-  const symbol = { ok: "tick", skip: "skip", auto: "play", active: "play", idle: "time", ng: "close" }[status];
-  return `<span class="setup-state ${status}" title="${flowLabels[status]}">${icon(symbol, 14)}${["skip", "ng", "active"].includes(status) ? flowLabels[status] : `<span class="sr-only">${flowLabels[status]}</span>`}</span>`;
+function procedureState(item) {
+  const status = item.status ?? (item.enabled === false ? "skip" : record.status || busy() ? "idle" : "auto");
+  const symbol = { ok: "tick", skip: "skip", auto: "play", idle: "time", ng: "close" }[status];
+  return `<span class="setup-state ${status}" title="${flowLabels[status]}">${icon(symbol, 14)}${["skip", "ng"].includes(status) ? flowLabels[status] : `<span class="sr-only">${flowLabels[status]}</span>`}</span>`;
 }
 
+// 事前・事後・準備の行。選べるのは画面を記録する呼び出しの間のアカウント切り替えだけで、準備の行は実行設定・処理記録を開く。
 function lifecycleRows(items, c, part, label, detail) {
   if (!items.length) return "";
   return `<tbody class="lifecycle">${items.map((item, i) => {
     const key = `c${c}-${part}-${i}`;
-    const title = detail ? esc(item.title) : `<button type="button" data-key="${key}" ${busy() ? "disabled" : ""}>${esc(item.title)}</button>`;
+    const title = detail || busy() && part === "setup" ? esc(item.title) :
+      part === "setup" ? `<button type="button" data-flow="${key}">${esc(item.title)} ${icon("right", 12)}</button>` :
+      item.kind === "account" && c > 0 ? `<button type="button" data-key="${key}" ${busy() ? "disabled" : ""}>${esc(item.title)}</button>` : esc(item.title);
     return `<tr class="${!detail && state.selected === key ? "current-prep" : ""}">
       ${i === 0 ? `<th class="phase-label" rowspan="${items.length}">${label}</th>` : ""}
-      <th colspan="2">${title}</th><td>${procedureState(key, item)}</td></tr>`;
+      <th colspan="2">${title}</th><td>${procedureState(item)}</td></tr>`;
   }).join("")}</tbody>`;
 }
 
@@ -275,15 +290,19 @@ function verificationRow(db, detail) {
   const comparison = db.comparison;
   const count = comparison && differences(comparison);
   const asking = !detail && record.waiting === "database";
-  const status = !db.status || asking ? "" : db.status === "ok" ? '<span class="procedure-status ok">合格</span>' : '<span class="procedure-status ng">不合格</span>';
+  // 照合していない記録では DB の行を選べない。伴走モードで判定前に止まったときは中断と示す。
+  const disabled = busy() || (record.status && !comparison);
+  const status = !comparison || asking ? "" : count || db.status === "ng" ? partBadge("ng") :
+    !db.status ? partBadge("stopped") : '<span class="procedure-status ok">合格</span>';
   return `<tbody class="verification-row${selected ? " selected" : ""}"><tr>
     <th scope="row" class="step-number">${icon("database", 17)}<span class="sr-only">DB</span></th>
     <th scope="row" class="operation">
-      ${detail ? esc(db.title) : `<button class="step-title" data-action="database" ${busy() ? "disabled" : ""} ${selected ? 'aria-current="step"' : ""}>${esc(db.title)}${icon("right", 14)}</button>`}
+      ${detail ? esc(db.title) : `<button class="step-title" data-action="database" ${disabled ? "disabled" : ""} ${selected ? 'aria-current="step"' : ""}>${esc(db.title)}${icon("right", 14)}</button>`}
     </th>
     <td>${esc(db.expected)}</td>
     <td>${status}${comparison ? `<p>${count ? "差分 " + count + "件" : "全件一致"}</p>` : ""}
-    ${asking ? checkChoices() : db.judgment ? `<p>目視　${db.judgment.passed ? "合格" : "不合格"}</p>` : ""}</td>
+    ${asking ? checkChoices() : db.judgment ? `<p>目視　${db.judgment.passed ? "合格" : "不合格"}</p>` : ""}
+    ${!detail && !selected && phase === "read" && referenceOf(record.scenario) ? `<button class="values-link" data-action="database">比較例を見る${icon("right", 12)}</button>` : ""}</td>
   </tr>
   ${db.judgment?.comment && (detail || selected) ? `<tr class="comment-row"><td colspan="4">判定コメント　${esc(db.judgment.comment)}</td></tr>` : ""}
   </tbody>`;
@@ -296,7 +315,7 @@ function stepTable(detail = false) {
     const flowLabel = `${esc(call.scenario)} の${record.status ? "処理記録" : "実行設定"}`;
     let html = business ? `<tbody class="feature-heading"><tr>
       <th colspan="4"><div>${category ? `${icon("folder", 16)}<span>${esc(category)}</span>${icon("right", 13)}` : ""}<small>${esc(call.scenario)}</small>${esc(call.title)}
-        ${busy() || detail ? "" : `<button type="button" class="prep-summary icon" data-flow="${c}" title="${flowLabel}" aria-label="${flowLabel}">${icon(record.status ? "history" : "tune", 15)}</button>`}</div></th>
+        ${busy() || detail ? "" : `<button type="button" class="prep-summary icon" data-flow="c${c}-call" title="${flowLabel}" aria-label="${flowLabel}">${icon(record.status ? "history" : "tune", 15)}</button>`}</div></th>
     </tr></tbody>` : "";
     html += lifecycleRows(call.setups, c, "setup", "準備", detail) + lifecycleRows(call.before, c, "before", "事前", detail);
     let group = null;
@@ -337,7 +356,7 @@ function renderSteps(scroll) {
     row?.step ? row.item.number + " / " + total : { setup: "準備", before: "事前準備", after: "事後処理" }[part] ?? "";
   $("#workspace").classList.toggle("failure-view", state.view === "failure");
   const bar = $("#flowBar");
-  bar.hidden = busy() || (phase === "read" && record.calls.length < 2);
+  bar.hidden = busy();
   bar.title = phase === "review" ? "処理記録" : "実行設定・事前準備と事後処理";
   bar.innerHTML = phase === "review" ? icon("history") + "処理記録" : icon("tune") + "実行設定";
   const area = $("#steps");
@@ -353,13 +372,26 @@ function renderGate() {
   const target = phase === "waiting" ? record.waiting : "";
   if (panel.dataset.target === target) return;
   panel.dataset.target = target;
+  const db = target === "database" && rowOf("database").item;
   panel.innerHTML = target ? `<div id="gate">
+    ${db && differences(db.comparison) ? "<h3>DB差分のため判定後に不合格で終了します</h3>" : ""}
     <input id="comment" type="text" placeholder="コメント（任意）" aria-label="判定コメント" maxlength="240">
   </div>` : "";
-  if (target) $("#announce").textContent = (target === "database" ? "DB照合結果" : "手順 " + target.slice(5)) + "の判定をお願いします。";
+  if (target) $("#announce").textContent = (target === "database" ? "DB照合結果" : "手順 " + target.slice(5) + " ") + "の確認をお願いします。";
 }
 
-const runFile = file => `${state.project.runs}${encodeURIComponent(record.id)}/${file}`;
+const fileOf = (r, file) => `${state.project.runs}${encodeURIComponent(r.id)}/${file}`;
+const runFile = file => fileOf(record, file);
+// 参照記録。仕様書のプレビューに使う、そのシナリオの直近の記録のうち、実行全体の動画を残したもの（run <ID> --keep-evidence）。
+const referenceOf = id => state.history.find(r => r.scenario === id && r.movie);
+const movie = $("#movie");
+const timeText = value => {
+  const total = Math.max(0, Math.floor(value || 0));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+};
+// 動画の区切り。手順と呼び出しの間のアカウント切り替えごとに、その開始から次の区切りの開始まで。最初の区切りより前は事前処理。
+const chaptersOf = r => rows(r).filter(row => row.item.start != null)
+  .map((row, i, list) => ({ key: row.key, start: row.item.start, end: list[i + 1]?.item.start ?? Infinity }));
 
 function renderPlayer() {
   const viewer = $("#viewer");
@@ -369,25 +401,128 @@ function renderPlayer() {
   viewer.classList.toggle("comparing", comparing);
   $("#database").hidden = !comparing;
   $("#evidence").hidden = !review || comparing;
+  if (comparing || review) movie.pause();
   if (comparing) return renderDatabase();
   if (review) return renderEvidence($("#evidence"));
-  $("#viewTitle").textContent = busy() ? "実行画面" : "プレビュー";
-  const item = rowOf(state.selected)?.item ?? {};
-  const shownView = item[state.view] ? state.view : item.after ? "after" : "before";
-  const file = item[shownView];
-  $("#viewModes").hidden = !busy();
+  const reference = phase === "read" ? referenceOf(record.scenario) : null;
+  const source = reference ?? record;
+  const item = rows(source).find(r => r.key === state.selected)?.item ?? {};
+  const moving = state.view === "movie" && Boolean(reference);
+  const shownView = moving ? "movie" : item[state.view] ? state.view : item.after ? "after" : "before";
+  const file = moving ? null : item[shownView];
+  // 現在の実行設定では省略するアカウント切り替えも、参照記録の画面を参考に表示する。
+  const skipped = reference && rowOf(state.selected)?.item.enabled === false && (item.before || item.after);
+  $("#viewTitle").textContent = busy() ? "実行画面" : skipped ? "参考画面（省略）" : "画面プレビュー";
+  $("#viewModes").hidden = !busy() && !reference;
   for (const tab of $$("[data-view]")) {
-    tab.setAttribute("aria-pressed", Boolean(file) && tab.dataset.view === shownView);
-    tab.disabled = !item[tab.dataset.view];
+    tab.hidden = tab.dataset.view === "movie" && !reference;
+    tab.setAttribute("aria-pressed", (moving || Boolean(file)) && tab.dataset.view === shownView);
+    tab.disabled = tab.dataset.view === "movie" ? !reference : !item[tab.dataset.view];
   }
   const still = $("#still");
   still.hidden = !file;
   if (file) {
-    still.src = runFile(file);
+    still.src = fileOf(source, file);
     still.alt = (item.title ?? "") + (shownView === "before" ? "の操作前" : "の操作後");
   } else still.removeAttribute("src");
-  $("#placeholder").hidden = Boolean(file);
-  $("#placeholder").innerHTML = `${icon("monitor", 32)}<p>${busy() ? "この行の画面はまだ記録していません。" : "実行すると、操作した画面をここに表示します。"}</p>`;
+  movie.hidden = !moving;
+  $("#placeholder").hidden = Boolean(file) || moving;
+  $("#placeholder").innerHTML = `${icon("monitor", 32)}<p>${busy() ? "この行の画面はまだ記録していません。" : reference ?
+    "この行の画面は参照記録にありません。" : "実行すると、操作した画面をここに表示します。<br>証跡を残して実行した記録（run &lt;ID&gt; --keep-evidence）があれば、実行前にも手順ごとの画面と動画を表示します。"}</p>`;
+  renderTransport(reference);
+}
+
+// 参照記録の動画の操作部。再生中は再生位置の手順を選ぶ。
+function renderTransport(reference) {
+  $("#transport").hidden = !reference;
+  if (!reference) {
+    movie.pause();
+    movie.removeAttribute("src");
+    delete movie.dataset.src;
+    return;
+  }
+  const src = fileOf(reference, reference.movie);
+  if (movie.dataset.src !== src) {
+    movie.dataset.src = movie.src = src;
+    $("#download").href = src;
+    $("#download").download = reference.scenario + ".webm";
+  }
+  const length = movie.duration || 0;
+  const chapters = chaptersOf(reference);
+  const first = chapters[0]?.start ?? length;
+  $("#chapters").innerHTML = `<i style="flex:${first}"></i>` +
+    chapters.map(c => `<i style="flex:${Math.min(c.end, length || c.end) - c.start}"></i>`).join("");
+  const keys = stepKeys();
+  const i = keys.indexOf(state.selected);
+  $('[data-action="prev"]').disabled = i <= 0;
+  $('[data-action="next"]').disabled = i < 0 || i === keys.length - 1;
+  $("#seek").max = length;
+  $("#duration").textContent = timeText(length);
+  updatePlay();
+  position();
+}
+
+function updatePlay() {
+  const play = $("#play");
+  play.title = play.ariaLabel = movie.paused ? "再生" : "一時停止";
+  play.innerHTML = icon(movie.paused ? "play" : "pause", 16);
+}
+
+function position() {
+  const now = movie.currentTime || 0;
+  $("#time").textContent = timeText(now);
+  $("#seek").value = now;
+  $("#timeline").style.setProperty("--played", (movie.duration ? now / movie.duration * 100 : 0) + "%");
+}
+
+// 再生位置の手順を選ぶ。選んだ手順が変わったときだけ手順表を描き直す。
+function syncPlayer() {
+  const reference = referenceOf(record.scenario);
+  const chapter = reference && chaptersOf(reference).find(c => movie.currentTime >= c.start && movie.currentTime < c.end);
+  if (chapter && chapter.key !== state.selected) {
+    state.selected = chapter.key;
+    renderSteps(true);
+    renderTransport(reference);
+  }
+  position();
+}
+
+function seekTo(key) {
+  const reference = referenceOf(record.scenario);
+  const start = reference && rows(reference).find(r => r.key === key)?.item.start;
+  if (start != null) movie.currentTime = start;
+}
+
+movie.onplay = movie.onpause = updatePlay;
+movie.ontimeupdate = () => { if (!movie.hidden) syncPlayer(); };
+movie.onloadedmetadata = () => { if (phase === "read") renderTransport(referenceOf(record.scenario)); };
+$("#speed").onchange = event => { movie.playbackRate = Number(event.target.value); };
+$("#seek").oninput = event => {
+  if (state.view !== "movie") {
+    state.view = "movie";
+    renderPlayer();
+  }
+  movie.currentTime = Number(event.target.value);
+  syncPlayer();
+};
+
+// 手順の結果の詳細。期待値と異なる値、取得した値、自動確認と目視判定の結果と日時を示す。
+function resultDetail(key) {
+  const step = rowOf(key).item;
+  const mismatches = (step.observations ?? []).filter(o => !matched(o));
+  const finding = step.error
+    ? `<div class="finding"><h3>${icon("flag", 16)}操作または確認ができませんでした</h3><p>${esc(step.error)}</p></div>`
+    : mismatches.length ? `<div class="finding"><h3>${icon("flag", 16)}${esc(step.expected)}</h3>
+        <dl>${mismatches.map(o => `<dt>期待値</dt><dd>${esc(o.name)}　${esc(o.expected)}</dd><dt>実際</dt><dd>${esc(o.name)}　${esc(o.actual)}</dd>`).join("")}</dl></div>` : "";
+  const judgment = step.judgment;
+  openDialog(`手順 ${step.number}　${esc(step.title)}`, `<div class="dialog-body result-detail">
+    ${finding}
+    ${step.observations?.length ? `<h3>取得した値</h3>${observationList(step)}` : ""}
+    <p>自動確認　${automated(step) ? "合格" : "不合格"}　${dateText(step.time)}</p>
+    ${judgment ? `<h3>目視確認</h3><p><span class="verdict ${judgment.passed ? "green" : "red"}">${judgment.passed ? "合格" : "不合格"}</span>${esc(step.expected)}</p>` : ""}
+    ${judgment?.comment ? `<p>コメント　${esc(judgment.comment)}</p>` : ""}
+    ${judgment?.time ? `<p>判定日時　${dateText(judgment.time)}</p>` : ""}
+  </div>`);
 }
 
 function observationList(item) {
@@ -403,7 +538,7 @@ function renderEvidence(panel) {
     panel.innerHTML = `<div class="finding"><h3>${icon("flag", 16)}${esc(stopReason(record))}</h3>
       <p>${esc(record.failure)}</p></div>
       ${stopped?.item.observations?.length ? `<details open><summary>取得値</summary>${observationList(stopped.item)}</details>` : ""}
-      <button class="values-link" data-flow="${stopped?.c ?? 0}">処理記録を開く${icon("right", 14)}</button>`;
+      <button class="values-link" data-flow="${stopped?.key ?? "step-1"}">処理記録を開く${icon("right", 14)}</button>`;
     return;
   }
   const row = rowOf(state.selected);
@@ -429,7 +564,7 @@ function renderEvidence(panel) {
       <dl><dt>期待値</dt><dd>${esc(mismatch.expected)}</dd><dt>実際</dt><dd>${esc(mismatch.actual)}</dd></dl></div>` : "";
   const comment = item.judgment?.comment ? `<p class="review-note${item.judgment.passed ? "" : " rejected"}"><b>判定コメント</b>${esc(item.judgment.comment)}</p>` : "";
   const proofs = [["before", "操作前"], ["after", "操作後"]].filter(([k]) => item[k]);
-  if (row.step && call.movie) proofs.push(["movie", icon("film", 14) + "動画"]);
+  if ((row.step || item.start != null) && call.movie) proofs.push(["movie", icon("film", 14) + "動画"]);
   const media = proofs.length ? `<div class="evidence-tools">
       <div class="switch" role="group" aria-label="証跡の表示">${proofs.map(([k, label]) => `<button data-proof="${k}">${label}</button>`).join("")}</div>
       <button class="zoom-proof" title="拡大" aria-label="拡大">${icon("expand", 16)}</button>
@@ -445,8 +580,10 @@ function renderEvidence(panel) {
     zoom.hidden = type === "movie";
     if (type === "movie") {
       // 動画は呼び出しの区間を切り出したもの。手順の秒数は録画全体の秒数なので、呼び出しの開始を引く。
+      // 期待値と異なる手順は区間の8割の位置から再生し、動画の終わり（呼び出しで最後に実行した処理の終わり）まで見られるようにする。
       const offset = call.start ?? 0;
-      const range = item.start != null ? `#t=${Math.max(0, item.start - offset)}${item.end != null ? "," + (item.end - offset) : ""}` : "";
+      const from = item.start + (finding && item.end != null ? (item.end - item.start) * 0.8 : 0);
+      const range = item.start != null ? `#t=${Math.max(0, from - offset)}` : "";
       frame.innerHTML = `<video controls muted playsinline preload="auto" aria-label="操作動画" src="${runFile(call.movie)}${range}"></video>`;
       return;
     }
@@ -535,13 +672,19 @@ function tableDetail(table, onlyChanges) {
   </section>`;
 }
 
+// 表示する DB 照合。実行前は参照記録の照合結果をプレビューとして示す。
+function databaseOf() {
+  const reference = phase === "read" ? referenceOf(record.scenario) : null;
+  return (reference && rows(reference).find(row => row.db)?.item) ?? rowOf("database").item;
+}
+
 function renderDatabase() {
   const panel = $("#database");
-  const db = rowOf("database").item;
+  const db = databaseOf();
   const comparison = db.comparison;
   const enlarged = $("#viewer").classList.contains("enlarged");
   const head = `<div class="panel-heading">
-    <h2>${icon("database", 18)}${comparison ? "DB照合結果" : "DB照合"}</h2>
+    <h2>${icon("database", 18)}${phase === "read" ? "DB照合プレビュー" : comparison ? "DB照合結果" : "DB照合"}</h2>
     <div class="spacer"></div>
     ${busy() ? "" : button("screen", "画面に戻る", "monitor", "quiet")}
     ${iconButton("expand", "expand", enlarged ? "元の大きさに戻す" : "画面を拡大")}
@@ -631,18 +774,18 @@ function info() {
 function help() {
   openDialog("SpecRipresa の使い方", `<div class="dialog-body guide">
     <p>C# で定義したテストシナリオを WPF アプリに対して実行します。設定はテストプロジェクトの specripresa.settings.json に保存し、コマンドラインの実行にも使います。</p>
-    <h3>${icon("book")}仕様書</h3>
-    <p>左の一覧でシナリオを選ぶと、手順と期待値を表示します。タイトル横の情報アイコンで目的や前提条件を開けます。</p>
+    <h3>${icon("book")}仕様とプレビュー</h3>
+    <p>手順を選ぶと操作前後の画面と動画を確認できます（証跡を残して実行した記録がある場合）。再生だけでは履歴は残りません。タイトル横の情報アイコンで目的や前提条件を開けます。</p>
     <h3>${icon("play")}実行と判定</h3>
-    <p>自動モードでは画面の値と期待値を照合して進みます。伴走モードでは各手順とDB照合で止まります。コメントは判定前に入力します。合格か不合格を選ぶと次へ進みます。</p>
+    <p>自動モードでは画面の値と実行条件を照合します。伴走モードでは各手順とDB照合で止まります。コメントは判定前に入力します。合格か不合格を選ぶと次へ進みます。</p>
     <h3>${icon("route")}実行設定</h3>
-    <p>業務では、機能の呼び出しごとにDB初期化、アカウント切り替え、データ削除を選べます。前提条件や事後条件が合わない場合は後続の処理を止めます。</p>
+    <p>業務では、機能ごとにDB初期化、アカウント切り替え、データ削除を選べます。準備と後処理は判定を待ちません。前提・事後条件が合わない場合は後続の処理を止めます。</p>
     <h3>${icon("database")}DB照合</h3>
-    <p>登録を伴う機能の単独実行では、期待するテーブルの行と列を実際の値と比べます。差分があれば目視判定にかかわらず不合格です。</p>
+    <p>登録を伴う機能の単独実行では、期待するテーブルの行と列を実際の値と比べます。値の相違は列ごと、過不足は行ごとに数えます。差分があれば目視判定にかかわらず不合格で終了します。業務では後続の画面で登録結果を確認します。</p>
     <h3>${icon("history")}実行履歴</h3>
-    <p>行を選ぶと取得値と判定を確認できます。画像と動画を残すのは不合格になった呼び出しだけです。再実行には記録したモードと実行設定を使います。</p>
+    <p>結果欄から取得値と判定を確認できます。画像と動画を残すのは不合格になった呼び出しだけです。再実行には記録したモードと実行設定を使います。目視判定は改めて行います。</p>
     <h3>${icon("layers")}分類とグループ</h3>
-    <p>分類設定で一覧の階層を変更できます。手順表のグループ編集で同じ機能の連続した手順をまとめられます。業務で個別に編集するまでは機能側のグループを使います。</p>
+    <p>分類設定で階層を変更できます。手順表のグループ編集で同じ機能の連続した手順をまとめられます。業務で個別に編集するまでは機能側のグループを使います。</p>
   </div>`);
 }
 
@@ -781,101 +924,235 @@ function editColumns(action, i) {
   if (action === "add") $$("th input[data-level]").at(-1).focus();
 }
 
-// 実行設定と処理記録。業務の実行設定は呼び出しごとに DB 初期化・アカウント切り替え・データ削除を選ぶ。
+// 実行設定と処理記録。処理を実行順のノードに並べる。業務では呼び出しごとに DB 初期化・アカウント切り替え・データ削除を選ぶ。
 const has = (call, kind) => [...call.before, ...call.after].some(p => p.kind === kind);
 const partBadge = status => status ? `<span class="procedure-status ${status}">${flowLabels[status]}</span>` : "";
 const flowFacts = entries => `<dl class="flow-facts">${entries.map(([key, value]) => `<dt>${key}</dt><dd>${value}</dd>`).join("")}</dl>`;
 const valueText = value => value == null ? "なし" : `<code>${esc(JSON.stringify(value))}</code>`;
+const flowIcons = { setup: "database", pre: "check", call: "route", db: "database", ui: "monitor", verify: "database", post: "check", cleanup: "reset" };
+const personOf = call => call.before.find(p => p.kind === "account")?.person;
+const shortName = call => call.short ?? call.title;
+const itemStatus = item => item.status ?? (item.enabled === false ? "skip" : "idle");
+
+// 処理のノード。items は処理記録に並べる事前処理・事後処理、step と db は手順と DB 照合。
+function flowNodes(r) {
+  const first = r.calls[0], last = r.calls.at(-1);
+  const prepares = call => call.before.filter(p => p.kind !== "given");
+  const cleanups = call => call.after.filter(p => p.kind !== "then");
+  if (r.calls.length > 1) {
+    return [
+      { kind: "setup", title: r.status ? "業務開始時の状態" : "事前準備・事後処理", owner: r.scenario, items: prepares(first) },
+      { kind: "pre", title: "前提条件", owner: r.scenario, text: r.given, items: first.before.filter(p => p.kind === "given") },
+      ...r.calls.flatMap((call, c) => [
+        ...(call.setups.length ? [{ kind: "db", title: call.setups[0].title.split("　")[0], label: "準備", owner: "DB", c, items: call.setups }] : []),
+        { kind: "call", title: call.title, label: call.scenario, owner: call.scenario, c, call }
+      ]),
+      { kind: "post", title: "事後条件", owner: r.scenario, text: r.then, items: last.after.filter(p => p.kind === "then") },
+      { kind: "cleanup", title: "実行終了", owner: r.scenario, items: cleanups(last) }
+    ];
+  }
+  return [
+    { kind: "setup", title: "事前準備", owner: r.scenario, c: 0, items: prepares(first) },
+    { kind: "pre", title: "前提条件", owner: r.scenario, c: 0, text: first.before.at(-1).title, items: [first.before.at(-1)] },
+    ...first.steps.flatMap(step => [
+      { kind: "ui", title: step.title, owner: r.scenario, c: 0, step },
+      ...(first.database?.afterStep === step.number ? [{ kind: "verify", title: first.database.title, owner: r.scenario, c: 0, db: first.database }] : [])
+    ]),
+    { kind: "post", title: "事後条件", owner: r.scenario, c: 0, text: first.after[0].title, items: [first.after[0]] },
+    { kind: "cleanup", title: "事後処理", owner: r.scenario, c: 0, items: cleanups(first) }
+  ];
+}
+
+// 表の行（"step-3"、"database"、"c1-before-0"）または呼び出し（"c1-call"）に対応するノードの位置。空なら先頭。
+// 業務では準備の行を準備のノードに、それ以外を呼び出しのノードに対応させる。
+function nodeOf(nodes, key) {
+  if (!key) return 0;
+  const call = key.match(/^c(\d+)-call$/);
+  const row = call ? null : rowOf(key);
+  const c = call ? Number(call[1]) : row?.c ?? 0;
+  const found = record.calls.length > 1
+    ? nodes.findIndex(node => node.c === c && (key.includes("-setup-") ? node.kind === "db" : node.kind === "call"))
+    : nodes.findIndex(node => node.step ? "step-" + node.step.number === key : node.db ? key === "database" : node.items?.includes(row?.item));
+  return Math.max(found, 0);
+}
+
+function nodeStatus(node) {
+  if (!record.status) return "";
+  const statuses = node.call ? [node.call.status ?? "idle"] : node.step ? [node.step.status ?? "idle"] : node.db ? [node.db.status ?? "idle"] : node.items.map(itemStatus);
+  if (statuses.includes("ng")) return "ng";
+  if (statuses.every(s => s === "skip")) return statuses.length ? "skip" : "idle";
+  return statuses.includes("idle") ? "idle" : "ok";
+}
+
+function preparationWarnings(calls, settings) {
+  const total = record.calls.length;
+  return calls.flatMap(({ call, c }) => [
+    settings[c].initialize && c > 0 && `${call.scenario} で直前のデータを単独実行用のデータに置き換えます。`,
+    settings[c].cleanup && c < total - 1 && `${call.scenario} の終了時にデータを削除するため、後続の処理に引き継げません。`,
+    !settings[c].account && c > 0 && personOf(call) !== personOf(record.calls[c - 1]) &&
+      `${call.scenario} は${personOf(call)}への切り替えが必要です。省略すると前提条件の確認で停止します。`
+  ]).filter(Boolean).map(message => `<p class="flow-tip warn">${esc(message)}</p>`).join("");
+}
 
 function preparationGrid(calls, settings) {
-  const names = { initialize: "DB初期化", account: "アカウント切替", cleanup: "データ削除" };
   const lines = calls.map(({ call, c }) => {
-    const cells = ["initialize", "account", "cleanup"].map(kind => has(call, kind)
-      ? `<label class="prep-option">
-          <input type="checkbox" data-call="${c}" name="${kind}" ${settings[c][kind] ? "checked" : ""} aria-label="${esc(call.scenario)} ${names[kind]}">
-          <span><strong>実行</strong><small>省略</small></span>
-        </label>`
-      : '<span class="prep-option none"><span class="idle-mark">—</span></span>').join("");
-    return `<div class="prep-line"><div><b>${esc(call.scenario)}</b>${esc(call.title)}</div>${cells}</div>`;
+    const cells = ["initialize", "account", "cleanup"].map(kind => {
+      if (!has(call, kind)) return '<span class="prep-option none"><span class="idle-mark">—</span></span>';
+      const label = kind === "account" ? esc(personOf(call)) : "実行";
+      return `<label class="prep-option">
+          <input type="checkbox" data-call="${c}" name="${kind}" ${settings[c][kind] ? "checked" : ""} aria-label="${esc(call.scenario)} ${kindName[kind]}　${label}">
+          <span><strong>${label}</strong><small>${kind === "account" ? "切替なし" : "省略"}</small></span>
+        </label>`;
+    }).join("");
+    return `<div class="prep-line"><div><b>${esc(call.scenario)}</b>${esc(shortName(call))}</div>${cells}</div>`;
   }).join("");
   return `<div class="prep-grid">
     <div class="prep-line prep-labels"><span>機能シナリオ</span><span>DB初期化</span><span>アカウント切替</span><span>事後処理<br>データ削除</span></div>
     ${lines}</div>
-    <p class="flow-tip">事前準備と事後処理は判定を待たずに実行します。データ削除を省略すると、登録したデータを後続の機能に引き継げます。</p>`;
+    <p class="flow-tip">事前準備と事後処理は判定を待たずに実行します。データ削除を省略すると、登録したデータを後続の機能に引き継げます。</p>
+    <div class="prep-warnings" aria-live="polite">${preparationWarnings(calls, settings)}</div>`;
 }
 
-function procedureLog(call) {
-  const events = [...call.setups, ...call.before, ...call.after];
-  return `<div class="event-log">${events.map(event => {
-    const status = event.status ?? (event.enabled === false ? "skip" : "idle");
-    const mismatch = (event.observations ?? []).filter(o => !matched(o)).map(o => `${o.name}　期待値 ${o.expected}　実際 ${o.actual}`);
-    return `<div class="event-row ${status}">
-      <div><strong>${kindName[event.kind]}</strong>${partBadge(status)}</div>
-      <p>${esc(event.title)}</p>${[event.error, ...mismatch].filter(Boolean).map(text => `<p>${esc(text)}</p>`).join("")}</div>`;
-  }).join("")}</div>`;
+const clockTag = value => value ? `<time>${dateText(value).slice(-8)}</time>` : "";
+const observed = item => (item.observations ?? []).map(o => `${o.name} ${o.actual}`).join("　");
+
+// 処理記録の1行。省略・実行・失敗の内容を文で示す。
+function eventText(item) {
+  if (item.enabled === false) return kindName[item.kind] + "を省略しました。";
+  if (item.error) return item.error;
+  const mismatch = (item.observations ?? []).filter(o => !matched(o)).map(o => `${o.name}　期待値 ${o.expected}　実際 ${o.actual}`);
+  if (mismatch.length) return mismatch.join("　");
+  if (item.observations?.length) return observed(item);
+  if (item.kind === "account" && item.status) return item.person + "に切り替えました。";
+  return item.status ? item.title.replace(/する$/, "しました。").replace("する　", "しました　") : item.title;
 }
 
-function openFlow(selected) {
+function procedureLog(items) {
+  const reached = items.filter(item => item.status || item.time);
+  if (!reached.length) return '<p class="flow-tip">この処理には到達していません。</p>';
+  return `<div class="event-log">${reached.map(item => `<div class="event-row ${itemStatus(item)}">
+      <div><strong>${kindName[item.kind]}</strong>${partBadge(itemStatus(item))}${clockTag(item.time)}</div>
+      <p>${esc(eventText(item))}</p></div>`).join("")}</div>`;
+}
+
+// 処理記録（実行後）のノードの内容。
+function nodeLog(node) {
+  if (node.call) {
+    const call = node.call;
+    return flowFacts([
+      ...(call.inputText ? [["引き継ぐ値", esc(call.inputText)]] : []),
+      ["入力", valueText(call.input)], ["出力", valueText(call.output)]
+    ]) + procedureLog([...call.before, ...call.after]);
+  }
+  if (node.step) {
+    if (!node.step.status) return '<p class="flow-tip">この処理には到達していません。</p>';
+    return flowFacts([["実行日時", dateText(node.step.time)], ["取得した状態", esc(observed(node.step) || node.step.error || "なし")]]);
+  }
+  if (node.db) {
+    const db = node.db;
+    if (!db.comparison) return '<p class="flow-tip">この処理には到達していません。</p>';
+    const count = differences(db.comparison);
+    return flowFacts([["自動照合", count ? "差分 " + count + "件" : "全件一致"],
+      ["目視判定", db.judgment ? (db.judgment.passed ? "合格" : "不合格") : "未判定"],
+      ...(db.judgment?.time ? [["判定日時", dateText(db.judgment.time)]] : []),
+      ...(db.judgment?.comment ? [["コメント", esc(db.judgment.comment)]] : [])]);
+  }
+  return procedureLog(node.items);
+}
+
+// 実行設定（実行前）のノードの内容。業務の設定欄だけを入力にする。
+function nodeSetting(node, settings, calls) {
+  const business = record.calls.length > 1;
+  switch (node.kind) {
+    case "setup":
+      if (business) return `<p>この業務で実行する事前準備と事後処理を、機能の呼び出しごとに選びます。</p>${preparationGrid(calls, settings)}`;
+      return node.items.map((item, i) => `<h4 class="prep-subtitle">${i + 1}　${kindName[item.kind]}</h4>
+        <p>${esc(item.kind === "account" ? item.person + "に切り替えます。" : item.title.replace(/する$/, "します。"))}</p>`).join("");
+    case "pre":
+    case "post":
+      return `<p>${esc(node.text)}</p>
+        <p class="flow-tip">${business ? "業務の" + node.title + "は、" + (node.kind === "pre" ? "最初" : "最後") + "の機能の" + node.title + "で検証します。" : "単独実行でも呼び出し時でも必ず検証します。不一致のときは後続の操作に進みません。"}</p>`;
+    case "db":
+      return `<p>${esc(node.items[0].expected)}後続の操作に必要なデータを自動で準備します。</p>
+        ${flowFacts(node.items.map(item => ["登録内容", esc(item.title)]))}`;
+    case "call": {
+      const call = node.call;
+      return `${preparationGrid([{ call, c: node.c }], settings)}
+        ${flowFacts([
+          ...(call.inputText ? [["引き継ぐ値", esc(call.inputText)]] : []),
+          ["前提条件", esc(call.before.at(-1).title)], ["事後条件", esc(call.after[0].title)]
+        ])}`;
+    }
+    case "ui":
+      return flowFacts([["操作", esc(node.step.action)], ["期待値", esc(node.step.expected)]]);
+    case "verify":
+      return `<p>手順 ${node.db.afterStep} の直後に、${esc(node.db.expected.replace(/。$/, ""))}ことを自動照合します。行の不足や余分な行、値が異なる列を記録します。</p>
+        <p class="flow-tip">業務シナリオから呼び出された場合は、後続の画面で結果を確認するため、この照合は行いません。</p>`;
+    case "cleanup":
+      if (business) return "<p>事後処理は機能ごとに設定します。最後の機能では業務の事後条件を確認した後に実行します。</p>";
+      return `<p>${node.items.map(item => esc(item.title.replace(/する$/, "します。"))).join("")}条件の不一致や中断で終了した場合にも実行します。</p>
+        <p class="flow-tip">実行履歴には結果と処理記録が残ります。</p>`;
+  }
+}
+
+function openFlow(key) {
   const readonly = Boolean(record.status);
+  const business = record.calls.length > 1;
+  const editable = !readonly && business;
   const settings = record.calls.map(c => ({ ...c.settings }));
   const calls = record.calls.map((call, c) => ({ call, c }));
-  // 実行設定では先頭に全呼び出しの一覧を置く。node は -1 が一覧、0 以上が呼び出しの位置。
-  const nodes = readonly ? calls.map(({ c }) => c) : [-1, ...calls.map(({ c }) => c)];
-  const items = nodes.map(node => {
-    if (node < 0) return `<button type="button" data-node="-1" class="setup"><i>${icon("database", 16)}</i><span>事前準備・事後処理</span></button>`;
-    const call = record.calls[node];
-    return `<button type="button" data-node="${node}" class="call"><i>${icon("route", 16)}</i>
-      <span><b>${esc(call.scenario)}</b>${esc(call.title)}</span>${readonly ? partBadge(call.status ?? "idle") : ""}</button>`;
-  }).join("");
+  const nodes = flowNodes(record);
+  const items = nodes.map((node, n) => `<button type="button" data-node="${n}" class="${node.kind}">
+      <i>${icon(flowIcons[node.kind], 16)}</i>
+      <span>${node.label ? `<b>${esc(node.label)}</b>` : ""}${esc(node.title)}</span>${partBadge(nodeStatus(node))}</button>`).join("");
   openDialog((readonly ? "処理記録" : "実行設定") + "　" + esc(record.scenario) + "　" + esc(record.title), `<form id="flowForm">
     <div class="flow-body">
       <nav class="flow-list" aria-label="処理の順序">${items}</nav>
       <div class="flow-pane"></div>
     </div>
     <div class="dialog-actions">
-      ${readonly ? "" : `<button type="button" class="quiet" id="defaultFlow">${icon("reset", 15)}初期設定に戻す</button>`}
+      ${editable ? `<button type="button" class="quiet" id="defaultFlow">${icon("reset", 15)}初期設定に戻す</button>` : ""}
       <div class="spacer"></div>
-      ${button("close", readonly ? "閉じる" : "キャンセル", "", "secondary", 'type="button"')}
-      ${readonly ? "" : '<button type="submit" class="primary">設定を保存</button>'}
+      ${button("close", editable ? "キャンセル" : "閉じる", "", "secondary", 'type="button"')}
+      ${editable ? '<button type="submit" class="primary">設定を保存</button>' : ""}
     </div>
   </form>`, "flow-dialog");
   const form = $("#flowForm");
   const pane = form.querySelector(".flow-pane");
-  function show(node) {
-    for (const item of $$(".flow-list button")) item.setAttribute("aria-current", Number(item.dataset.node) === node ? "step" : "false");
-    if (node < 0) {
-      pane.innerHTML = `<div class="node-caption">${esc(record.scenario)}</div><h3>事前準備・事後処理</h3>
-        <fieldset><p>この業務で実行する事前準備と事後処理を、機能の呼び出しごとに選びます。</p>${preparationGrid(calls, settings)}</fieldset>`;
-      return;
-    }
-    const call = record.calls[node];
-    const first = call.steps[0];
-    const facts = flowFacts([
-      ...(call.inputText ? [["引き継ぐ値", esc(call.inputText)]] : []),
-      ...(readonly && record.calls.length > 1 ? [["入力", valueText(call.input)], ["出力", valueText(call.output)]] : []),
-      ["前提条件", esc(call.before.find(p => p.kind === "given")?.title)],
-      ["事後条件", esc(call.after.find(p => p.kind === "then")?.title)]
-    ]);
-    pane.innerHTML = `<div class="node-caption">${esc(call.scenario)}　手順 ${first.number}${call.steps.length > 1 ? "〜" + call.steps.at(-1).number : ""}</div>
-      <h3>${esc(call.title)}</h3>
-      ${readonly ? facts + procedureLog(call) : `<fieldset>${preparationGrid([{ call, c: node }], settings)}</fieldset>${facts}`}
+  let current = nodeOf(nodes, key);
+  function show(n) {
+    current = n;
+    const node = nodes[n];
+    const steps = node.call?.steps ?? (node.step ? [node.step] : []);
+    const first = steps[0]?.number ?? node.db?.afterStep;
+    for (const item of $$(".flow-list button")) item.setAttribute("aria-current", Number(item.dataset.node) === n ? "step" : "false");
+    pane.innerHTML = `<div class="node-caption">${esc(node.owner)}${steps.length ? "　手順 " + first + (steps.length > 1 ? "〜" + steps.at(-1).number : "") : ""}</div>
+      <h3>${esc(node.title)}</h3>
+      ${readonly ? nodeLog(node) : `<fieldset>${nodeSetting(node, settings, calls)}</fieldset>`}
       <div class="node-actions">
-        ${record.calls.length > 1 ? `<button type="button" id="openChild">${esc(call.scenario)} の仕様書を開く${icon("launch", 14)}</button>` : ""}
-        <button type="button" id="showStep">手順 ${first.number} を表示${icon("right", 13)}</button>
+        ${node.kind === "verify" && (!readonly || node.db.comparison) ? '<button type="button" data-action="database">照合内容を開く</button>' : ""}
+        ${node.call ? `<button type="button" id="openChild">${esc(node.call.scenario)} の仕様書を開く${icon("launch", 14)}</button>` : ""}
+        ${steps.length ? `<button type="button" id="showStep">手順 ${first} を表示${icon("right", 13)}</button>` : ""}
       </div>`;
-    if ($("#openChild")) $("#openChild").onclick = () => { modal.close(); openScenario(call.scenario); };
-    $("#showStep").onclick = () => { modal.close(); select("step-" + first.number); };
+    pane.scrollTop = 0;
+    const list = $(".flow-list");
+    const active = list.querySelector('[aria-current="step"]');
+    list.scrollTop = active.offsetTop - (list.clientHeight - active.offsetHeight) / 2;
+    if ($("#openChild")) $("#openChild").onclick = () => { modal.close(); openScenario(node.call.scenario); };
+    if ($("#showStep")) $("#showStep").onclick = () => { modal.close(); select("step-" + first); };
   }
   for (const item of $$(".flow-list button")) item.onclick = () => show(Number(item.dataset.node));
-  show(readonly ? selected : -1);
-  if (readonly) return;
+  show(current);
+  if (!editable) return;
   pane.oninput = event => {
     const field = event.target;
-    if (field.dataset.call) settings[field.dataset.call][field.name] = field.checked;
+    if (!field.dataset.call) return;
+    settings[field.dataset.call][field.name] = field.checked;
+    pane.querySelector(".prep-warnings").innerHTML = preparationWarnings(nodes[current].call ? [calls[nodes[current].c]] : calls, settings);
   };
   $("#defaultFlow").onclick = () => {
     state.project.defaults.calls[record.scenario].forEach((value, c) => Object.assign(settings[c], value));
-    show(Number($('.flow-list [aria-current="step"]').dataset.node));
+    show(current);
   };
   form.onsubmit = async event => {
     event.preventDefault();
@@ -891,9 +1168,11 @@ function historyPage() {
     const db = h.calls.find(c => c.database)?.database;
     const total = steps.length + (db ? 1 : 0);
     const auto = steps.filter(s => s.status && automated(s)).length + (db?.comparison && !differences(db.comparison) ? 1 : 0);
-    const failed = rows(h).find(row => row.item.status === "ng");
-    const issue = failed ? (failed.step ? `手順 ${failed.item.number}　${failed.item.title}` : failed.db ? "DB照合" :
-      `${h.calls[failed.c].scenario}　${kindName[failed.item.kind]}で停止`) : h.status === "中断" ? "" : h.failure ?? "";
+    const stopped = failedProcedure(h);
+    const failed = rows(h).find(row => row.step && row.item.status === "ng");
+    const issue = stopped ? (h.calls[stopped.c].scenario === h.scenario ? "" : h.calls[stopped.c].scenario + "　") + kindName[stopped.item.kind] + "で停止" :
+      db?.comparison && differences(db.comparison) && dbStopped(h) ? "DB照合で停止" :
+      failed ? `手順 ${failed.item.number}　${failed.item.title}` : db?.judgment?.passed === false ? "DB照合の目視判定" : "";
     const media = h.calls.filter(c => c.movie).map(c => c.scenario);
     return `<button class="run-row" data-run="${esc(h.id)}">
       <span><strong class="badge ${status}">${esc(h.status)}</strong></span>
@@ -954,16 +1233,22 @@ function openScenario(id) {
 
 function select(key) {
   if (busy()) return;
+  const moving = state.view === "movie" && key !== "database";
   state.selected = key;
-  state.view = key === "database" ? "database" : "after";
+  state.view = key === "database" ? "database" : moving ? "movie" : "after";
+  if (moving) seekTo(key);
   if (state.view === "database") {
-    const comparison = rowOf("database").item.comparison;
+    const comparison = databaseOf().comparison;
     Object.assign(state, { tableFilter: "all", rowFilter: "", differencesOnly: Boolean(comparison && differences(comparison)) });
   }
   draw(true);
 }
 
+// 中断を確かめている間は実行を止め、キャンセルしたら続ける。
 function stopDialog() {
+  const pausing = phase === "running";
+  if (pausing) commands.pause();
+  modal.addEventListener("close", () => { if (pausing && !stopping) commands.resume(); stopping = false; }, { once: true });
   openDialog("テストを中断しますか？", `<div class="dialog-body">
     <p>ここまでの結果を「中断」として履歴に残します。${phase === "waiting" ? "記録前の判定とコメントは保存されません。" : ""}</p></div>
     <div class="dialog-actions">${button("close", "キャンセル", "")}${button("end", "中断する", "stop", "danger")}</div>`);
@@ -974,6 +1259,9 @@ function judge(verdict) {
   const comment = $("#comment")?.value.trim() ?? "";
   api("runs/current/judgment", { target: record.waiting, passed: verdict === "ok", comment }).catch(error => notify(error.message));
 }
+
+let stopping = false;
+const pauseToRead = () => { if (phase === "running" && record.mode === "guided") commands.pause(); };
 
 const commands = {
   show: () => {
@@ -990,6 +1278,7 @@ const commands = {
   spec: () => openScenario(state.scenario),
   history: async () => {
     Object.assign(state, { tab: "history", opened: null, following: false });
+    history.replaceState(null, "", "#history");
     await loadHistory();
     draw(true);
   },
@@ -1002,18 +1291,22 @@ const commands = {
     draft = { levels: [...state.project.defaults.levels], paths: structuredClone(state.project.defaults.paths) };
     config();
   },
-  flow: () => openFlow(rowOf(state.selected)?.c ?? 0),
+  flow: () => openFlow(record.status ? state.selected : ""),
   close: () => modal.close(),
-  detail: info, help,
+  // 伴走モードで使い方や仕様の詳細を開いたら、読んでいる間は実行を止める。
+  detail: () => { pauseToRead(); info(); },
+  help: () => { pauseToRead(); help(); },
   start: () => startRun(state.scenario, state.mode),
   // 再実行では記録時のモードと実行設定を使う。
   rerun: () => startRun(record.scenario, record.mode, record.calls.map(c => c.settings)),
   stop: stopDialog,
-  end: () => { modal.close(); api("runs/current/stop", {}); },
+  end: () => { stopping = true; modal.close(); api("runs/current/stop", {}); },
+  pause: () => api("runs/current/pause", {}).catch(error => notify(error.message)),
+  resume: () => api("runs/current/resume", {}).catch(error => notify(error.message)),
   export: () => {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([JSON.stringify(record, null, 2)], { type: "application/json" }));
-    link.download = record.id + ".json";
+    link.download = record.scenario + "-" + record.startedAt + ".json";
     link.click();
     URL.revokeObjectURL(link.href);
   },
@@ -1023,9 +1316,19 @@ const commands = {
     if ($("#viewer").classList.contains("enlarged")) commands.expand();
     select("step-" + rowOf("database").item.afterStep);
   },
+  play: () => {
+    if (state.view !== "movie") {
+      state.view = "movie";
+      seekTo(state.selected);
+      renderPlayer();
+    }
+    if (movie.paused) movie.play(); else movie.pause();
+  },
+  prev: () => stepBy(-1),
+  next: () => stepBy(1),
   expand: () => {
     const on = $("#viewer").classList.toggle("enlarged");
-    const control = $('#database [data-action="expand"]');
+    const control = $(state.view === "database" ? '#database [data-action="expand"]' : '#transport [data-action="expand"]');
     control.title = control.ariaLabel = on ? "元の大きさに戻す" : "画面を拡大";
     control.innerHTML = icon(on ? "close" : "expand");
     $(".appbar").inert = $(".scenario-top").inert = $(".steps").inert = on;
@@ -1040,9 +1343,13 @@ document.addEventListener("click", event => {
   if (!target || target.disabled) return;
   const data = target.dataset;
   if (data.verdict) return judge(data.verdict);
+  if (data.record) {
+    select(data.record);
+    return resultDetail(data.record);
+  }
   if (data.flow !== undefined) {
     if (modal.open) modal.close();
-    return openFlow(Number(data.flow));
+    return openFlow(data.flow);
   }
   if (data.action) {
     event.preventDefault();
@@ -1067,7 +1374,9 @@ document.addEventListener("click", event => {
   } else if (data.key) {
     select(data.key);
   } else if (data.view) {
+    movie.pause();
     state.view = data.view;
+    if (data.view === "movie") seekTo(state.selected);
     renderPlayer();
   }
 });
@@ -1091,11 +1400,26 @@ document.addEventListener("keydown", event => {
     commands.show();
   }
   if (event.target.closest("button, a") || busy() || state.view === "database") return;
-  const keys = rows(record).filter(row => row.step).map(row => row.key);
-  const i = keys.indexOf(state.selected);
-  if (event.key === "ArrowRight" && i >= 0 && i + 1 < keys.length) select(keys[i + 1]);
-  if (event.key === "ArrowLeft" && i > 0) select(keys[i - 1]);
+  if (event.key === " " && phase === "read" && referenceOf(record.scenario)) {
+    event.preventDefault();
+    commands.play();
+  }
+  if (event.key === "ArrowRight") stepBy(1);
+  if (event.key === "ArrowLeft") stepBy(-1);
 });
+
+// 番号の付いた手順を前後に移る。
+// 前後の手順で移る行。番号の付いた手順と、画面を記録した呼び出しの間のアカウント切り替え。
+function stepKeys() {
+  const source = phase === "read" ? referenceOf(record.scenario) ?? record : record;
+  return rows(source).filter(row => row.step || row.item.start != null).map(row => row.key);
+}
+
+function stepBy(delta) {
+  const keys = stepKeys();
+  const i = keys.indexOf(state.selected);
+  if (i >= 0 && keys[i + delta]) select(keys[i + delta]);
+}
 
 async function start() {
   for (const mark of $$("[data-icon]")) mark.outerHTML = icon(mark.dataset.icon);
@@ -1108,6 +1432,7 @@ async function start() {
   state.following = running(state.live) && state.live.scenario === state.scenario;
   record = shown();
   initialSelection(record);
+  if (location.hash === "#history") return commands.history();
   draw(true);
   if (running(state.live)) poll();
 }

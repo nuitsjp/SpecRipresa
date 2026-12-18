@@ -56,7 +56,7 @@ jobs:
           if ($calls[0].status -ne 'ok' -or $calls[1].status -ne 'ng' -or $calls[2].status) { throw "B-01 の呼び出しの結果が想定と異なります: $($calls.status -join ', ')" }
           if ($calls[2].after[1].status -ne 'ok') { throw 'B-01 で最後の呼び出しのデータ削除が実行されていません。' }
           $files = (Get-ChildItem $b01.Folder).Name | Sort-Object
-          $expectedFiles = @('F-04.webm', 'record.json') + (8..11 | ForEach-Object { '{0:00}-after.png' -f $_; '{0:00}-before.png' -f $_ }) | Sort-Object
+          $expectedFiles = @('F-04.webm', 'record.json', 'c1-account-after.png', 'c1-account-before.png') + (8..11 | ForEach-Object { '{0:00}-after.png' -f $_; '{0:00}-before.png' -f $_ }) | Sort-Object
           if (Compare-Object $files $expectedFiles) { throw "B-01 の証跡が想定と異なります: $($files -join ', ')" }
           # 不具合の例の終了コード 1 が手順の結果にならないようにする。
           exit 0

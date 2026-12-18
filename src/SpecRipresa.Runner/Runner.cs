@@ -33,7 +33,7 @@ public static class Runner
     }
 
     public static void Run<TSystem>(RunRecord record, ScenarioPlan<TSystem> plan, ISystemFactory<TSystem> factory,
-        string directory, Judge? judge, CancellationToken token, bool keepEvidence = false)
+        string directory, Judge? judge, CancellationToken token, bool keepEvidence = false, ManualResetEventSlim? resume = null)
     {
         void Update(Action change) { lock (record) change(); }
         string File(string name) => System.IO.Path.Combine(directory, name);
@@ -45,11 +45,26 @@ public static class Runner
         var cleaned = new bool[plan.Calls.Count];      // 事後処理を実行した（または試みた）呼び出し
         foreach (var call in plan.Calls) call.Output.Clear();
 
+        // 一時停止中（resume がリセットされている間）は、次の手順や事前処理に進まずに待つ。
+        void Checkpoint()
+        {
+            token.ThrowIfCancellationRequested();
+            if (resume == null || resume.IsSet) return;
+            recorder?.Pause();
+            Update(() => record.Paused = true);
+            try { resume.Wait(token); }
+            finally
+            {
+                Update(() => record.Paused = false);
+                recorder?.Resume();
+            }
+        }
+
         Judgment Wait(string target)
         {
             recorder!.Pause();
             Update(() => record.Waiting = target);
-            try { return judge!(target, token); }
+            try { return judge!(target, token) with { Time = DateTimeOffset.Now }; }
             finally
             {
                 Update(() => record.Waiting = null);
@@ -62,13 +77,28 @@ public static class Runner
             try
             {
                 run();
-                Update(() => r.Status = "ok");
+                Update(() => { r.Status = "ok"; r.Time = DateTimeOffset.Now; });
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                Update(() => { r.Status = "ng"; r.Error = Message(e); });
+                Update(() => { r.Status = "ng"; r.Error = Message(e); r.Time = DateTimeOffset.Now; });
                 throw new StopRun(failure, infrastructure: true);
             }
+        }
+
+        // 呼び出しの間のアカウント切り替え。手順と同じく前後の画像と動画の区間を残す。
+        void Switch(ProcedureRecord r, string name, Action run, string failure)
+        {
+            string before = name + "-before.png", after = name + "-after.png";
+            recorder!.Restore();
+            recorder.SaveStill(File(before));
+            Update(() => { r.Start = recorder.Seconds; r.Before = before; });
+            long operated = Stopwatch.GetTimestamp();
+            try { Procedure(r, run, failure); }
+            finally { Update(() => r.End = recorder.Seconds); }
+            recorder.WaitForChange(operated);
+            recorder.SaveStill(File(after));
+            Update(() => { r.After = after; r.End = recorder.Seconds; });
         }
 
         void Condition(ProcedureRecord r, Check<TSystem> check, string failure)
@@ -77,10 +107,10 @@ public static class Runner
             try { observations = check.Run(system); }
             catch (Exception e)
             {
-                Update(() => { r.Status = "ng"; r.Error = Message(e); });
+                Update(() => { r.Status = "ng"; r.Error = Message(e); r.Time = DateTimeOffset.Now; });
                 throw new StopRun(failure);
             }
-            Update(() => { r.Observations = observations; r.Status = observations.All(o => o.Passed) ? "ok" : "ng"; });
+            Update(() => { r.Observations = observations; r.Status = observations.All(o => o.Passed) ? "ok" : "ng"; r.Time = DateTimeOffset.Now; });
             if (r.Status == "ng") throw new StopRun(failure);
         }
 
@@ -93,8 +123,8 @@ public static class Runner
             for (int i = 0; i < cleanups.Count; i++)
             {
                 var r = record.Calls[index].After[i + 1];
-                try { cleanups[i].Run(system); Update(() => r.Status = "ok"); }
-                catch (Exception e) { ok = false; Update(() => { r.Status = "ng"; r.Error = Message(e); }); }
+                try { cleanups[i].Run(system); Update(() => { r.Status = "ok"; r.Time = DateTimeOffset.Now; }); }
+                catch (Exception e) { ok = false; Update(() => { r.Status = "ng"; r.Error = Message(e); r.Time = DateTimeOffset.Now; }); }
             }
             return ok;
         }
@@ -109,7 +139,7 @@ public static class Runner
 
             for (int i = 0; i < call.Setups.Count; i++)
             {
-                token.ThrowIfCancellationRequested();
+                Checkpoint();
                 var setup = call.Setups[i];
                 Procedure(r.Setups[i], () => setup.Run(system), $"準備「{setup.Title}」を実行できませんでした。");
             }
@@ -119,16 +149,23 @@ public static class Runner
 
             for (int i = 0; i < feature.Preparations.Count; i++)
             {
-                token.ThrowIfCancellationRequested();
+                Checkpoint();
                 var preparation = feature.Preparations[i];
-                if (!r.Before[i].Enabled) continue;
-                Procedure(r.Before[i], () => preparation.Run(system), $"{name}事前処理「{preparation.Title}」を実行できませんでした。");
+                if (!r.Before[i].Enabled)
+                {
+                    var skipped = r.Before[i];
+                    Update(() => skipped.Time = DateTimeOffset.Now);
+                    continue;
+                }
+                string failure = $"{name}事前処理「{preparation.Title}」を実行できませんでした。";
+                if (preparation.Kind == "account" && index > 0) Switch(r.Before[i], $"c{index}-account", () => preparation.Run(system), failure);
+                else Procedure(r.Before[i], () => preparation.Run(system), failure);
             }
             Condition(r.Before[^1], feature.Given, $"{name}前提条件を満たしていません。");
 
             for (int i = 0; i < feature.Steps.Count; i++)
             {
-                token.ThrowIfCancellationRequested();
+                Checkpoint();
                 var step = feature.Steps[i];
                 var s = r.Steps[i];
                 string before = $"{s.Number:00}-before.png", after = $"{s.Number:00}-after.png";
@@ -148,11 +185,11 @@ public static class Runner
                 }
                 catch (Exception e)
                 {
-                    Update(() => { s.Status = "ng"; s.Error = Message(e); s.End = recorder.Seconds; });
+                    Update(() => { s.Status = "ng"; s.Error = Message(e); s.End = recorder.Seconds; s.Time = DateTimeOffset.Now; });
                     throw new StopRun($"手順 {s.Number} の操作または確認ができませんでした。");
                 }
                 bool automatic = observations.All(o => o.Passed);
-                Update(() => { s.After = after; s.End = recorder.Seconds; s.Observations = observations; });
+                Update(() => { s.After = after; s.End = recorder.Seconds; s.Observations = observations; s.Time = DateTimeOffset.Now; });
                 // 伴走モードでは判定を受け取るまで結果を確定しない。
                 var judgment = record.Mode == Guided ? Wait("step-" + s.Number) : null;
                 Update(() => { s.Judgment = judgment; s.Status = automatic && judgment?.Passed != false ? "ok" : "ng"; });
@@ -178,6 +215,8 @@ public static class Runner
             var output = feature.Output(system);
             call.Output.Set(output);
             Update(() => { if (output is not None) r.Output = output; r.End = recorder!.Seconds; });
+            if (!call.Settings.Cleanup)
+                Update(() => { foreach (var skipped in r.After.Skip(1)) skipped.Time = DateTimeOffset.Now; });
             if (call.Settings.Cleanup && !Cleanup(index))
                 throw new StopRun($"{name}事後処理を実行できませんでした。", infrastructure: true);
             Update(() => r.Status = Passed(r) ? "ok" : "ng");
@@ -240,7 +279,13 @@ public static class Runner
         bool passed = !cancelled && !error && record.Failure == null && record.Calls.All(c => c.Status == "ok");
         string status = cancelled ? "中断" : error ? "エラー" : passed ? "合格" : "不合格";
 
-        // 画像と動画は、不合格・中断した呼び出しの分だけ残す。全件合格なら何も残さない。keepEvidence ならすべて残す。
+        // 画像と動画は、不合格・中断した呼び出しの分だけ残す。全件合格なら何も残さない。
+        // keepEvidence ならすべて残し、仕様書のプレビューに使う実行全体の動画も残す。
+        if (keepEvidence && recorder != null && end > 0)
+        {
+            recorder.SaveClip(0, end, File("movie.webm"));
+            Update(() => record.Movie = "movie.webm");
+        }
         foreach (var call in record.Calls)
         {
             if (keepEvidence || (!passed && call.Status == "ng"))
@@ -258,6 +303,12 @@ public static class Runner
                 if (s.Before != null) System.IO.File.Delete(File(s.Before));
                 if (s.After != null) System.IO.File.Delete(File(s.After));
                 Update(() => s.Before = s.After = null);
+            }
+            foreach (var p in call.Before)
+            {
+                if (p.Before != null) System.IO.File.Delete(File(p.Before));
+                if (p.After != null) System.IO.File.Delete(File(p.After));
+                Update(() => p.Before = p.After = null);
             }
         }
         recorder?.Dispose();
