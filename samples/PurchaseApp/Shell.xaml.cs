@@ -39,19 +39,26 @@ public partial class Shell : UserControl
             view.OpenDraft(draft!);
             ShowPage(view);
         };
-        menu.Inbox.Click += (_, _) => ShowInbox();
+        menu.Inbox.Click += (_, _) => ShowInbox(0);
+        menu.History.Click += (_, _) => ShowInbox(1);
         ShowHeader(true, true);
         Page.Content = menu;
     }
 
     private void ShowMine()
     {
-        var list = new RequestListView("自分の申請", db.Requests(PersonName), canCreate: true);
+        var rows = db.Requests(PersonName);
+        ListTab Only(string status) => new(status, rows.Where(row => row.Status == status).ToList());
+        var list = new RequestListView("自分の申請", [new("すべて", rows), Only("承認待ち"), Only("差し戻し"), Only("承認済み")],
+            0, canCreate: true);
         list.NewRequest.Click += (_, _) => StartNew();
         ShowList(list);
     }
 
-    private void ShowInbox() => ShowList(new RequestListView("承認待ち一覧", db.Pending(), canCreate: false));
+    // 承認待ち、決裁済み（承認した申請）、差し戻した申請のタブ。selected は最初に表示するタブ。
+    private void ShowInbox(int selected) => ShowList(new RequestListView("承認待ち一覧",
+        [new("承認待ち", db.Pending(), ShowCount: true), new("決裁済み", db.Decided("承認済み")), new("差し戻し", db.Decided("差し戻し"))],
+        selected, canCreate: false));
 
     private void ShowList(RequestListView list)
     {

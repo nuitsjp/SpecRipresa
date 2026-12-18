@@ -13,5 +13,6 @@ public partial class MenuView : UserControl
         NewRequest.Visibility = applicant && !hasDraft ? Visibility.Visible : Visibility.Collapsed;
         Draft.Visibility = applicant && hasDraft ? Visibility.Visible : Visibility.Collapsed;
         Inbox.Visibility = applicant ? Visibility.Collapsed : Visibility.Visible;
+        History.Visibility = Inbox.Visibility;
     }
 }

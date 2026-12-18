@@ -29,10 +29,12 @@ public sealed class PurchaseDatabase(string path)
         ["PurchaseRequest"] = "Number", ["RequestHistory"] = "Seq", ["Notification"] = "NoticeNo"
     };
 
-    /// <summary>申請・履歴・通知・見積書・下書きをすべて削除する。DB 初期化と事後処理の両方で使う。</summary>
+    /// <summary>
+    /// 申請・履歴・通知・見積書・下書きをすべて削除し、一覧に並ぶほかの申請を登録し直す。DB 初期化と事後処理の両方で使う。
+    /// </summary>
     public void Clear() => Execute("""
         DELETE FROM PurchaseRequest; DELETE FROM RequestHistory; DELETE FROM Notification; DELETE FROM Quote; DELETE FROM Draft;
-        """);
+        """ + PurchaseApp.SampleRequests.Sql);
 
     // 以下は機能の単独実行の DB 初期化。業務では前の機能が画面から登録するため使わない。
 
@@ -67,7 +69,7 @@ public sealed class PurchaseDatabase(string path)
     }
 
     private void Submitted() => Execute("""
-        INSERT INTO PurchaseRequest VALUES($n, $applicant, $item, $amount, $purpose, '承認待ち', NULL, NULL);
+        INSERT INTO PurchaseRequest VALUES($n, $applicant, $item, $amount, $purpose, '承認待ち', NULL, NULL, $reviewer);
         INSERT INTO RequestHistory VALUES($n, 1, '下書き作成', $applicant, '下書き', $amount);
         INSERT INTO RequestHistory VALUES($n, 2, '申請', $applicant, '承認待ち', $amount);
         INSERT INTO Notification VALUES($n, 'N-01', '申請受付', $applicant, '送信済み');
@@ -105,11 +107,12 @@ public sealed class PurchaseDatabase(string path)
         return command.ExecuteScalar() is long amount ? amount : null;
     }
 
+    /// <summary>最後に申請した申請番号。申請がなければ null。</summary>
     public string? LatestNumber()
     {
         using var connection = Open();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT MAX(Number) FROM PurchaseRequest";
+        command.CommandText = "SELECT Number FROM RequestHistory WHERE Action = '申請' ORDER BY rowid DESC LIMIT 1";
         return command.ExecuteScalar() as string;
     }
 

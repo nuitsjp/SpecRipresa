@@ -2671,7 +2671,7 @@ const mockData = {
  },
  "recordings": [
   {
-   "id": "20261218-083044-B-01",
+   "id": "20261218-091942-B-01",
    "scenario": "B-01",
    "title": "申請から承認まで",
    "path": [
@@ -2682,8 +2682,8 @@ const mockData = {
    "then": "申請番号 REQ-001 は承認済みになり、申請者は内容を変更できない。",
    "mode": "auto",
    "status": "合格",
-   "startedAt": "2026-12-18T08:30:44.5114444+09:00",
-   "finishedAt": "2026-12-18T08:30:51.036338+09:00",
+   "startedAt": "2026-12-18T09:19:42.8975386+09:00",
+   "finishedAt": "2026-12-18T09:19:49.6421786+09:00",
    "failure": null,
    "waiting": null,
    "calls": [
@@ -2777,7 +2777,7 @@ const mockData = {
        "before": "01-before.png",
        "after": "01-after.png",
        "start": 0.35,
-       "end": 0.55
+       "end": 0.6
       },
       {
        "number": 2,
@@ -2822,8 +2822,8 @@ const mockData = {
        "error": null,
        "before": "02-before.png",
        "after": "02-after.png",
-       "start": 0.55,
-       "end": 0.8
+       "start": 0.6,
+       "end": 0.85
       },
       {
        "number": 3,
@@ -2844,7 +2844,7 @@ const mockData = {
        "error": null,
        "before": "03-before.png",
        "after": "03-after.png",
-       "start": 0.8,
+       "start": 0.85,
        "end": 1.05
       },
       {
@@ -2872,7 +2872,7 @@ const mockData = {
        "error": null,
        "before": "04-before.png",
        "after": "04-after.png",
-       "start": 1.05,
+       "start": 1.1,
        "end": 1.25
       },
       {
@@ -2907,7 +2907,7 @@ const mockData = {
        "before": "05-before.png",
        "after": "05-after.png",
        "start": 1.25,
-       "end": 1.45
+       "end": 1.55
       },
       {
        "number": 6,
@@ -2934,8 +2934,8 @@ const mockData = {
        "error": null,
        "before": "06-before.png",
        "after": "06-after.png",
-       "start": 1.45,
-       "end": 1.75
+       "start": 1.55,
+       "end": 1.85
       },
       {
        "number": 7,
@@ -2968,8 +2968,8 @@ const mockData = {
        "error": null,
        "before": "07-before.png",
        "after": "07-after.png",
-       "start": 1.75,
-       "end": 2.05
+       "start": 1.85,
+       "end": 2.25
       }
      ],
      "database": null,
@@ -3006,7 +3006,7 @@ const mockData = {
      },
      "status": "ok",
      "start": 0,
-     "end": 2.05,
+     "end": 2.25,
      "movie": "F-01.webm"
     },
     {
@@ -3123,8 +3123,8 @@ const mockData = {
        "error": null,
        "before": "08-before.png",
        "after": "08-after.png",
-       "start": 2.3,
-       "end": 2.7
+       "start": 2.35,
+       "end": 2.8
       },
       {
        "number": 9,
@@ -3175,8 +3175,8 @@ const mockData = {
        "error": null,
        "before": "09-before.png",
        "after": "09-after.png",
-       "start": 2.7,
-       "end": 3.15
+       "start": 2.8,
+       "end": 3.2
       },
       {
        "number": 10,
@@ -3215,8 +3215,8 @@ const mockData = {
        "error": null,
        "before": "10-before.png",
        "after": "10-after.png",
-       "start": 3.15,
-       "end": 3.4
+       "start": 3.2,
+       "end": 3.45
       },
       {
        "number": 11,
@@ -3249,8 +3249,8 @@ const mockData = {
        "error": null,
        "before": "11-before.png",
        "after": "11-after.png",
-       "start": 3.4,
-       "end": 3.7
+       "start": 3.5,
+       "end": 3.75
       }
      ],
      "database": null,
@@ -3286,8 +3286,8 @@ const mockData = {
       "amount": 38500
      },
      "status": "ok",
-     "start": 2.05,
-     "end": 3.7,
+     "start": 2.25,
+     "end": 3.75,
      "movie": "F-04.webm"
     },
     {
@@ -3382,8 +3382,8 @@ const mockData = {
        "error": null,
        "before": "12-before.png",
        "after": "12-after.png",
-       "start": 3.8,
-       "end": 4.05
+       "start": 3.85,
+       "end": 4.1
       },
       {
        "number": 13,
@@ -3422,8 +3422,8 @@ const mockData = {
        "error": null,
        "before": "13-before.png",
        "after": "13-after.png",
-       "start": 4.05,
-       "end": 4.35
+       "start": 4.1,
+       "end": 4.45
       },
       {
        "number": 14,
@@ -3456,8 +3456,8 @@ const mockData = {
        "error": null,
        "before": "14-before.png",
        "after": "14-after.png",
-       "start": 4.35,
-       "end": 4.65
+       "start": 4.45,
+       "end": 4.7
       }
      ],
      "database": null,
@@ -3496,14 +3496,14 @@ const mockData = {
      ],
      "output": null,
      "status": "ok",
-     "start": 3.7,
-     "end": 4.65,
+     "start": 3.75,
+     "end": 4.75,
      "movie": "F-08.webm"
     }
    ]
   },
   {
-   "id": "20261218-083051-B-02",
+   "id": "20261218-091949-B-02",
    "scenario": "B-02",
    "title": "差し戻し後の再申請",
    "path": [
@@ -3514,8 +3514,8 @@ const mockData = {
    "then": "申請番号 REQ-001 は35,800円で承認済みになる。",
    "mode": "auto",
    "status": "合格",
-   "startedAt": "2026-12-18T08:30:51.4005435+09:00",
-   "finishedAt": "2026-12-18T08:30:59.2608657+09:00",
+   "startedAt": "2026-12-18T09:19:49.9887812+09:00",
+   "finishedAt": "2026-12-18T09:19:57.6395987+09:00",
    "failure": null,
    "waiting": null,
    "calls": [
@@ -3618,7 +3618,7 @@ const mockData = {
        "before": "01-before.png",
        "after": "01-after.png",
        "start": 0.35,
-       "end": 0.75
+       "end": 0.65
       },
       {
        "number": 2,
@@ -3663,8 +3663,8 @@ const mockData = {
        "error": null,
        "before": "02-before.png",
        "after": "02-after.png",
-       "start": 0.75,
-       "end": 1.15
+       "start": 0.65,
+       "end": 1.05
       },
       {
        "number": 3,
@@ -3697,8 +3697,8 @@ const mockData = {
        "error": null,
        "before": "03-before.png",
        "after": "03-after.png",
-       "start": 1.15,
-       "end": 1.4
+       "start": 1.05,
+       "end": 1.25
       },
       {
        "number": 4,
@@ -3731,8 +3731,8 @@ const mockData = {
        "error": null,
        "before": "04-before.png",
        "after": "04-after.png",
-       "start": 1.4,
-       "end": 1.6
+       "start": 1.3,
+       "end": 1.5
       }
      ],
      "database": null,
@@ -3781,7 +3781,7 @@ const mockData = {
      },
      "status": "ok",
      "start": 0,
-     "end": 1.7,
+     "end": 1.6,
      "movie": "F-05.webm"
     },
     {
@@ -3886,8 +3886,8 @@ const mockData = {
        "error": null,
        "before": "05-before.png",
        "after": "05-after.png",
-       "start": 1.8,
-       "end": 2.15
+       "start": 1.75,
+       "end": 1.95
       },
       {
        "number": 6,
@@ -3920,8 +3920,8 @@ const mockData = {
        "error": null,
        "before": "06-before.png",
        "after": "06-after.png",
-       "start": 2.15,
-       "end": 2.45
+       "start": 1.95,
+       "end": 2.3
       },
       {
        "number": 7,
@@ -3954,8 +3954,8 @@ const mockData = {
        "error": null,
        "before": "07-before.png",
        "after": "07-after.png",
-       "start": 2.45,
-       "end": 2.75
+       "start": 2.3,
+       "end": 2.6
       },
       {
        "number": 8,
@@ -3982,8 +3982,8 @@ const mockData = {
        "error": null,
        "before": "08-before.png",
        "after": "08-after.png",
-       "start": 2.75,
-       "end": 3
+       "start": 2.6,
+       "end": 2.8
       },
       {
        "number": 9,
@@ -4016,8 +4016,8 @@ const mockData = {
        "error": null,
        "before": "09-before.png",
        "after": "09-after.png",
-       "start": 3,
-       "end": 3.3
+       "start": 2.85,
+       "end": 3.1
       }
      ],
      "database": null,
@@ -4059,8 +4059,8 @@ const mockData = {
       "amount": 35800
      },
      "status": "ok",
-     "start": 1.7,
-     "end": 3.3,
+     "start": 1.6,
+     "end": 3.1,
      "movie": "F-07.webm"
     },
     {
@@ -4167,8 +4167,8 @@ const mockData = {
        "error": null,
        "before": "10-before.png",
        "after": "10-after.png",
-       "start": 3.45,
-       "end": 3.75
+       "start": 3.25,
+       "end": 3.55
       },
       {
        "number": 11,
@@ -4219,8 +4219,8 @@ const mockData = {
        "error": null,
        "before": "11-before.png",
        "after": "11-after.png",
-       "start": 3.75,
-       "end": 4.2
+       "start": 3.55,
+       "end": 3.95
       },
       {
        "number": 12,
@@ -4259,8 +4259,8 @@ const mockData = {
        "error": null,
        "before": "12-before.png",
        "after": "12-after.png",
-       "start": 4.2,
-       "end": 4.45
+       "start": 3.95,
+       "end": 4.25
       },
       {
        "number": 13,
@@ -4293,8 +4293,8 @@ const mockData = {
        "error": null,
        "before": "13-before.png",
        "after": "13-after.png",
-       "start": 4.45,
-       "end": 4.75
+       "start": 4.25,
+       "end": 4.55
       }
      ],
      "database": null,
@@ -4330,8 +4330,8 @@ const mockData = {
       "amount": 35800
      },
      "status": "ok",
-     "start": 3.3,
-     "end": 4.75,
+     "start": 3.1,
+     "end": 4.55,
      "movie": "F-04.webm"
     },
     {
@@ -4426,8 +4426,8 @@ const mockData = {
        "error": null,
        "before": "14-before.png",
        "after": "14-after.png",
-       "start": 4.9,
-       "end": 5.15
+       "start": 4.7,
+       "end": 5
       },
       {
        "number": 15,
@@ -4466,8 +4466,8 @@ const mockData = {
        "error": null,
        "before": "15-before.png",
        "after": "15-after.png",
-       "start": 5.15,
-       "end": 5.55
+       "start": 5,
+       "end": 5.35
       },
       {
        "number": 16,
@@ -4500,8 +4500,8 @@ const mockData = {
        "error": null,
        "before": "16-before.png",
        "after": "16-after.png",
-       "start": 5.55,
-       "end": 5.9
+       "start": 5.4,
+       "end": 5.6
       }
      ],
      "database": null,
@@ -4540,14 +4540,14 @@ const mockData = {
      ],
      "output": null,
      "status": "ok",
-     "start": 4.75,
-     "end": 5.9,
+     "start": 4.55,
+     "end": 5.65,
      "movie": "F-08.webm"
     }
    ]
   },
   {
-   "id": "20261218-083059-F-01",
+   "id": "20261218-091958-F-01",
    "scenario": "F-01",
    "title": "新規申請を提出する",
    "path": [
@@ -4559,8 +4559,8 @@ const mockData = {
    "then": null,
    "mode": "auto",
    "status": "合格",
-   "startedAt": "2026-12-18T08:30:59.6812704+09:00",
-   "finishedAt": "2026-12-18T08:31:03.9813747+09:00",
+   "startedAt": "2026-12-18T09:19:58.018913+09:00",
+   "finishedAt": "2026-12-18T09:20:02.0427118+09:00",
    "failure": null,
    "waiting": null,
    "calls": [
@@ -4654,7 +4654,7 @@ const mockData = {
        "before": "01-before.png",
        "after": "01-after.png",
        "start": 0.35,
-       "end": 0.55
+       "end": 0.65
       },
       {
        "number": 2,
@@ -4699,8 +4699,8 @@ const mockData = {
        "error": null,
        "before": "02-before.png",
        "after": "02-after.png",
-       "start": 0.55,
-       "end": 0.85
+       "start": 0.65,
+       "end": 0.9
       },
       {
        "number": 3,
@@ -4721,8 +4721,8 @@ const mockData = {
        "error": null,
        "before": "03-before.png",
        "after": "03-after.png",
-       "start": 0.85,
-       "end": 1.05
+       "start": 0.9,
+       "end": 1.1
       },
       {
        "number": 4,
@@ -4749,8 +4749,8 @@ const mockData = {
        "error": null,
        "before": "04-before.png",
        "after": "04-after.png",
-       "start": 1.05,
-       "end": 1.25
+       "start": 1.15,
+       "end": 1.3
       },
       {
        "number": 5,
@@ -4783,7 +4783,7 @@ const mockData = {
        "error": null,
        "before": "05-before.png",
        "after": "05-after.png",
-       "start": 1.25,
+       "start": 1.3,
        "end": 1.6
       },
       {
@@ -4812,7 +4812,7 @@ const mockData = {
        "before": "06-before.png",
        "after": "06-after.png",
        "start": 1.6,
-       "end": 1.95
+       "end": 1.85
       },
       {
        "number": 7,
@@ -4845,8 +4845,8 @@ const mockData = {
        "error": null,
        "before": "07-before.png",
        "after": "07-after.png",
-       "start": 2,
-       "end": 2.25
+       "start": 1.95,
+       "end": 2.3
       }
      ],
      "database": {
@@ -5022,13 +5022,13 @@ const mockData = {
      },
      "status": "ok",
      "start": 0,
-     "end": 2.25,
+     "end": 2.3,
      "movie": "F-01.webm"
     }
    ]
   },
   {
-   "id": "20261218-083104-F-02",
+   "id": "20261218-092002-F-02",
    "scenario": "F-02",
    "title": "品名の未入力を検出する",
    "path": [
@@ -5040,8 +5040,8 @@ const mockData = {
    "then": null,
    "mode": "auto",
    "status": "合格",
-   "startedAt": "2026-12-18T08:31:04.3466173+09:00",
-   "finishedAt": "2026-12-18T08:31:07.5978562+09:00",
+   "startedAt": "2026-12-18T09:20:02.4104179+09:00",
+   "finishedAt": "2026-12-18T09:20:05.8033213+09:00",
    "failure": null,
    "waiting": null,
    "calls": [
@@ -5187,7 +5187,7 @@ const mockData = {
        "before": "02-before.png",
        "after": "02-after.png",
        "start": 0.65,
-       "end": 0.85
+       "end": 0.9
       },
       {
        "number": 3,
@@ -5226,7 +5226,7 @@ const mockData = {
        "error": null,
        "before": "03-before.png",
        "after": "03-after.png",
-       "start": 0.85,
+       "start": 0.9,
        "end": 1.1
       },
       {
@@ -5255,7 +5255,7 @@ const mockData = {
        "before": "04-before.png",
        "after": "04-after.png",
        "start": 1.1,
-       "end": 1.3
+       "end": 1.35
       },
       {
        "number": 5,
@@ -5471,7 +5471,7 @@ const mockData = {
    ]
   },
   {
-   "id": "20261218-083107-F-03",
+   "id": "20261218-092006-F-03",
    "scenario": "F-03",
    "title": "金額の下限を確認する",
    "path": [
@@ -5483,8 +5483,8 @@ const mockData = {
    "then": null,
    "mode": "auto",
    "status": "合格",
-   "startedAt": "2026-12-18T08:31:07.9686503+09:00",
-   "finishedAt": "2026-12-18T08:31:11.205873+09:00",
+   "startedAt": "2026-12-18T09:20:06.1650366+09:00",
+   "finishedAt": "2026-12-18T09:20:09.381369+09:00",
    "failure": null,
    "waiting": null,
    "calls": [
@@ -5630,7 +5630,7 @@ const mockData = {
        "before": "02-before.png",
        "after": "02-after.png",
        "start": 0.7,
-       "end": 0.9
+       "end": 0.85
       },
       {
        "number": 3,
@@ -5704,7 +5704,7 @@ const mockData = {
        "before": "04-before.png",
        "after": "04-after.png",
        "start": 1.1,
-       "end": 1.3
+       "end": 1.25
       },
       {
        "number": 5,
@@ -5737,8 +5737,8 @@ const mockData = {
        "error": null,
        "before": "05-before.png",
        "after": "05-after.png",
-       "start": 1.35,
-       "end": 1.6
+       "start": 1.3,
+       "end": 1.55
       }
      ],
      "database": {
@@ -5914,13 +5914,13 @@ const mockData = {
      },
      "status": "ok",
      "start": 0,
-     "end": 1.6,
+     "end": 1.55,
      "movie": "F-03.webm"
     }
    ]
   },
   {
-   "id": "20261218-083111-F-04",
+   "id": "20261218-092009-F-04",
    "scenario": "F-04",
    "title": "申請を承認する",
    "path": [
@@ -5932,8 +5932,8 @@ const mockData = {
    "then": null,
    "mode": "auto",
    "status": "合格",
-   "startedAt": "2026-12-18T08:31:11.5784225+09:00",
-   "finishedAt": "2026-12-18T08:31:14.7731806+09:00",
+   "startedAt": "2026-12-18T09:20:09.7610424+09:00",
+   "finishedAt": "2026-12-18T09:20:12.9588808+09:00",
    "failure": null,
    "waiting": null,
    "calls": [
@@ -6041,8 +6041,8 @@ const mockData = {
        "error": null,
        "before": "01-before.png",
        "after": "01-after.png",
-       "start": 0.4,
-       "end": 0.75
+       "start": 0.35,
+       "end": 0.7
       },
       {
        "number": 2,
@@ -6093,8 +6093,8 @@ const mockData = {
        "error": null,
        "before": "02-before.png",
        "after": "02-after.png",
-       "start": 0.75,
-       "end": 1.15
+       "start": 0.7,
+       "end": 1.1
       },
       {
        "number": 3,
@@ -6133,7 +6133,7 @@ const mockData = {
        "error": null,
        "before": "03-before.png",
        "after": "03-after.png",
-       "start": 1.15,
+       "start": 1.1,
        "end": 1.35
       },
       {
@@ -6167,8 +6167,8 @@ const mockData = {
        "error": null,
        "before": "04-before.png",
        "after": "04-after.png",
-       "start": 1.4,
-       "end": 1.65
+       "start": 1.35,
+       "end": 1.6
       }
      ],
      "database": {
@@ -6376,13 +6376,13 @@ const mockData = {
      },
      "status": "ok",
      "start": 0,
-     "end": 1.65,
+     "end": 1.6,
      "movie": "F-04.webm"
     }
    ]
   },
   {
-   "id": "20261218-083115-F-05",
+   "id": "20261218-092013-F-05",
    "scenario": "F-05",
    "title": "理由を添えて差し戻す",
    "path": [
@@ -6394,8 +6394,8 @@ const mockData = {
    "then": null,
    "mode": "auto",
    "status": "合格",
-   "startedAt": "2026-12-18T08:31:15.0820242+09:00",
-   "finishedAt": "2026-12-18T08:31:18.4861351+09:00",
+   "startedAt": "2026-12-18T09:20:13.3059604+09:00",
+   "finishedAt": "2026-12-18T09:20:16.5152513+09:00",
    "failure": null,
    "waiting": null,
    "calls": [
@@ -6498,7 +6498,7 @@ const mockData = {
        "before": "01-before.png",
        "after": "01-after.png",
        "start": 0.35,
-       "end": 0.75
+       "end": 0.65
       },
       {
        "number": 2,
@@ -6543,8 +6543,8 @@ const mockData = {
        "error": null,
        "before": "02-before.png",
        "after": "02-after.png",
-       "start": 0.75,
-       "end": 1.15
+       "start": 0.65,
+       "end": 1.05
       },
       {
        "number": 3,
@@ -6577,8 +6577,8 @@ const mockData = {
        "error": null,
        "before": "03-before.png",
        "after": "03-after.png",
-       "start": 1.15,
-       "end": 1.35
+       "start": 1.05,
+       "end": 1.25
       },
       {
        "number": 4,
@@ -6611,8 +6611,8 @@ const mockData = {
        "error": null,
        "before": "04-before.png",
        "after": "04-after.png",
-       "start": 1.4,
-       "end": 1.6
+       "start": 1.3,
+       "end": 1.5
       }
      ],
      "database": {
@@ -6832,13 +6832,13 @@ const mockData = {
      },
      "status": "ok",
      "start": 0,
-     "end": 1.7,
+     "end": 1.6,
      "movie": "F-05.webm"
     }
    ]
   },
   {
-   "id": "20261218-083118-F-06",
+   "id": "20261218-092016-F-06",
    "scenario": "F-06",
    "title": "差し戻し理由を必須にする",
    "path": [
@@ -6850,8 +6850,8 @@ const mockData = {
    "then": null,
    "mode": "auto",
    "status": "合格",
-   "startedAt": "2026-12-18T08:31:18.8458511+09:00",
-   "finishedAt": "2026-12-18T08:31:22.2489452+09:00",
+   "startedAt": "2026-12-18T09:20:16.8769985+09:00",
+   "finishedAt": "2026-12-18T09:20:20.2819186+09:00",
    "failure": null,
    "waiting": null,
    "calls": [
@@ -6953,8 +6953,8 @@ const mockData = {
        "error": null,
        "before": "01-before.png",
        "after": "01-after.png",
-       "start": 0.35,
-       "end": 0.75
+       "start": 0.4,
+       "end": 0.7
       },
       {
        "number": 2,
@@ -6999,7 +6999,7 @@ const mockData = {
        "error": null,
        "before": "02-before.png",
        "after": "02-after.png",
-       "start": 0.75,
+       "start": 0.7,
        "end": 1.1
       },
       {
@@ -7028,7 +7028,7 @@ const mockData = {
        "before": "03-before.png",
        "after": "03-after.png",
        "start": 1.1,
-       "end": 1.3
+       "end": 1.25
       },
       {
        "number": 4,
@@ -7061,8 +7061,8 @@ const mockData = {
        "error": null,
        "before": "04-before.png",
        "after": "04-after.png",
-       "start": 1.3,
-       "end": 1.55
+       "start": 1.25,
+       "end": 1.5
       },
       {
        "number": 5,
@@ -7095,7 +7095,7 @@ const mockData = {
        "error": null,
        "before": "05-before.png",
        "after": "05-after.png",
-       "start": 1.6,
+       "start": 1.5,
        "end": 1.85
       }
      ],
@@ -7310,7 +7310,7 @@ const mockData = {
    ]
   },
   {
-   "id": "20261218-083122-F-07",
+   "id": "20261218-092020-F-07",
    "scenario": "F-07",
    "title": "金額を修正して再申請する",
    "path": [
@@ -7322,8 +7322,8 @@ const mockData = {
    "then": null,
    "mode": "auto",
    "status": "合格",
-   "startedAt": "2026-12-18T08:31:22.6045854+09:00",
-   "finishedAt": "2026-12-18T08:31:26.0085561+09:00",
+   "startedAt": "2026-12-18T09:20:20.6248951+09:00",
+   "finishedAt": "2026-12-18T09:20:24.2716491+09:00",
    "failure": null,
    "waiting": null,
    "calls": [
@@ -7420,7 +7420,7 @@ const mockData = {
        "before": "01-before.png",
        "after": "01-after.png",
        "start": 0.4,
-       "end": 0.75
+       "end": 0.7
       },
       {
        "number": 2,
@@ -7453,7 +7453,7 @@ const mockData = {
        "error": null,
        "before": "02-before.png",
        "after": "02-after.png",
-       "start": 0.75,
+       "start": 0.7,
        "end": 1.05
       },
       {
@@ -7488,7 +7488,7 @@ const mockData = {
        "before": "03-before.png",
        "after": "03-after.png",
        "start": 1.05,
-       "end": 1.25
+       "end": 1.3
       },
       {
        "number": 4,
@@ -7515,8 +7515,8 @@ const mockData = {
        "error": null,
        "before": "04-before.png",
        "after": "04-after.png",
-       "start": 1.25,
-       "end": 1.5
+       "start": 1.3,
+       "end": 1.55
       },
       {
        "number": 5,
@@ -7549,8 +7549,8 @@ const mockData = {
        "error": null,
        "before": "05-before.png",
        "after": "05-after.png",
-       "start": 1.5,
-       "end": 1.75
+       "start": 1.55,
+       "end": 1.85
       }
      ],
      "database": {
@@ -7796,13 +7796,13 @@ const mockData = {
      },
      "status": "ok",
      "start": 0,
-     "end": 1.75,
+     "end": 1.85,
      "movie": "F-07.webm"
     }
    ]
   },
   {
-   "id": "20261218-083126-F-08",
+   "id": "20261218-092024-F-08",
    "scenario": "F-08",
    "title": "申請者が承認結果を照会する",
    "path": [
@@ -7814,8 +7814,8 @@ const mockData = {
    "then": null,
    "mode": "auto",
    "status": "合格",
-   "startedAt": "2026-12-18T08:31:26.3595395+09:00",
-   "finishedAt": "2026-12-18T08:31:29.327233+09:00",
+   "startedAt": "2026-12-18T09:20:24.6828478+09:00",
+   "finishedAt": "2026-12-18T09:20:28.6311008+09:00",
    "failure": null,
    "waiting": null,
    "calls": [
@@ -7911,8 +7911,8 @@ const mockData = {
        "error": null,
        "before": "01-before.png",
        "after": "01-after.png",
-       "start": 0.4,
-       "end": 0.75
+       "start": 0.7,
+       "end": 1
       },
       {
        "number": 2,
@@ -7951,8 +7951,8 @@ const mockData = {
        "error": null,
        "before": "02-before.png",
        "after": "02-after.png",
-       "start": 0.75,
-       "end": 1.1
+       "start": 1,
+       "end": 1.45
       },
       {
        "number": 3,
@@ -7985,8 +7985,8 @@ const mockData = {
        "error": null,
        "before": "03-before.png",
        "after": "03-after.png",
-       "start": 1.1,
-       "end": 1.3
+       "start": 1.45,
+       "end": 1.7
       }
      ],
      "database": null,
@@ -8026,13 +8026,13 @@ const mockData = {
      "output": null,
      "status": "ok",
      "start": 0,
-     "end": 1.3,
+     "end": 1.7,
      "movie": "F-08.webm"
     }
    ]
   },
   {
-   "id": "20261218-083129-B-02",
+   "id": "20261218-092028-B-02",
    "scenario": "B-02",
    "title": "差し戻し後の再申請",
    "path": [
@@ -8043,8 +8043,8 @@ const mockData = {
    "then": "申請番号 REQ-001 は35,800円で承認済みになる。",
    "mode": "auto",
    "status": "不合格",
-   "startedAt": "2026-12-18T08:31:29.6478194+09:00",
-   "finishedAt": "2026-12-18T08:31:34.9071968+09:00",
+   "startedAt": "2026-12-18T09:20:28.9352257+09:00",
+   "finishedAt": "2026-12-18T09:20:35.0424713+09:00",
    "failure": "F-04 の前提条件を満たしていません。",
    "waiting": null,
    "calls": [
@@ -8146,8 +8146,8 @@ const mockData = {
        "error": null,
        "before": "01-before.png",
        "after": "01-after.png",
-       "start": 0.35,
-       "end": 0.7
+       "start": 0.55,
+       "end": 0.9
       },
       {
        "number": 2,
@@ -8192,8 +8192,8 @@ const mockData = {
        "error": null,
        "before": "02-before.png",
        "after": "02-after.png",
-       "start": 0.7,
-       "end": 1.1
+       "start": 0.9,
+       "end": 1.3
       },
       {
        "number": 3,
@@ -8226,8 +8226,8 @@ const mockData = {
        "error": null,
        "before": "03-before.png",
        "after": "03-after.png",
-       "start": 1.1,
-       "end": 1.3
+       "start": 1.3,
+       "end": 1.6
       },
       {
        "number": 4,
@@ -8260,8 +8260,8 @@ const mockData = {
        "error": null,
        "before": "04-before.png",
        "after": "04-after.png",
-       "start": 1.3,
-       "end": 1.55
+       "start": 1.6,
+       "end": 1.85
       }
      ],
      "database": null,
@@ -8310,7 +8310,7 @@ const mockData = {
      },
      "status": "ok",
      "start": 0,
-     "end": 1.6,
+     "end": 2,
      "movie": "F-05.webm"
     },
     {
@@ -8415,8 +8415,8 @@ const mockData = {
        "error": null,
        "before": "05-before.png",
        "after": "05-after.png",
-       "start": 1.7,
-       "end": 2.05
+       "start": 2.15,
+       "end": 2.4
       },
       {
        "number": 6,
@@ -8449,8 +8449,8 @@ const mockData = {
        "error": null,
        "before": "06-before.png",
        "after": "06-after.png",
-       "start": 2.05,
-       "end": 2.35
+       "start": 2.4,
+       "end": 2.7
       },
       {
        "number": 7,
@@ -8483,8 +8483,8 @@ const mockData = {
        "error": null,
        "before": "07-before.png",
        "after": "07-after.png",
-       "start": 2.35,
-       "end": 2.65
+       "start": 2.7,
+       "end": 3
       },
       {
        "number": 8,
@@ -8511,8 +8511,8 @@ const mockData = {
        "error": null,
        "before": "08-before.png",
        "after": "08-after.png",
-       "start": 2.65,
-       "end": 2.9
+       "start": 3,
+       "end": 3.3
       },
       {
        "number": 9,
@@ -8545,8 +8545,8 @@ const mockData = {
        "error": null,
        "before": "09-before.png",
        "after": "09-after.png",
-       "start": 2.9,
-       "end": 3.15
+       "start": 3.3,
+       "end": 3.55
       }
      ],
      "database": null,
@@ -8588,8 +8588,8 @@ const mockData = {
       "amount": 35800
      },
      "status": "ok",
-     "start": 1.6,
-     "end": 3.15,
+     "start": 2,
+     "end": 3.55,
      "movie": "F-07.webm"
     },
     {
@@ -8749,8 +8749,8 @@ const mockData = {
      ],
      "output": null,
      "status": "ng",
-     "start": 3.15,
-     "end": 3.35,
+     "start": 3.55,
+     "end": 4.05,
      "movie": "F-04.webm"
     },
     {
@@ -8876,7 +8876,7 @@ const mockData = {
  ],
  "history": [
   {
-   "id": "20261218-083135-F-01",
+   "id": "20261218-092035-F-01",
    "scenario": "F-01",
    "title": "新規申請を提出する",
    "path": [
@@ -8888,8 +8888,8 @@ const mockData = {
    "then": null,
    "mode": "auto",
    "status": "不合格",
-   "startedAt": "2026-12-18T08:31:35.0808735+09:00",
-   "finishedAt": "2026-12-18T08:31:38.6715813+09:00",
+   "startedAt": "2026-12-18T09:20:35.3520682+09:00",
+   "finishedAt": "2026-12-18T09:20:39.1407822+09:00",
    "failure": "DB 照合で差分が 1 件ありました。",
    "waiting": null,
    "calls": [
@@ -8982,8 +8982,8 @@ const mockData = {
        "error": null,
        "before": "01-before.png",
        "after": "01-after.png",
-       "start": 0.35,
-       "end": 0.6
+       "start": 0.4,
+       "end": 0.7
       },
       {
        "number": 2,
@@ -9028,8 +9028,8 @@ const mockData = {
        "error": null,
        "before": "02-before.png",
        "after": "02-after.png",
-       "start": 0.6,
-       "end": 0.85
+       "start": 0.7,
+       "end": 0.95
       },
       {
        "number": 3,
@@ -9050,8 +9050,8 @@ const mockData = {
        "error": null,
        "before": "03-before.png",
        "after": "03-after.png",
-       "start": 0.85,
-       "end": 1.05
+       "start": 0.95,
+       "end": 1.15
       },
       {
        "number": 4,
@@ -9078,8 +9078,8 @@ const mockData = {
        "error": null,
        "before": "04-before.png",
        "after": "04-after.png",
-       "start": 1.05,
-       "end": 1.25
+       "start": 1.15,
+       "end": 1.35
       },
       {
        "number": 5,
@@ -9112,8 +9112,8 @@ const mockData = {
        "error": null,
        "before": "05-before.png",
        "after": "05-after.png",
-       "start": 1.25,
-       "end": 1.55
+       "start": 1.35,
+       "end": 1.65
       },
       {
        "number": 6,
@@ -9140,8 +9140,8 @@ const mockData = {
        "error": null,
        "before": "06-before.png",
        "after": "06-after.png",
-       "start": 1.55,
-       "end": 1.85
+       "start": 1.65,
+       "end": 1.95
       },
       {
        "number": 7,
@@ -9324,13 +9324,13 @@ const mockData = {
      "output": null,
      "status": "ng",
      "start": 0,
-     "end": 1.9,
+     "end": 2.05,
      "movie": "F-01.webm"
     }
    ]
   },
   {
-   "id": "20261218-083139-B-01",
+   "id": "20261218-092039-B-01",
    "scenario": "B-01",
    "title": "申請から承認まで",
    "path": [
@@ -9341,8 +9341,8 @@ const mockData = {
    "then": "申請番号 REQ-001 は承認済みになり、申請者は内容を変更できない。",
    "mode": "auto",
    "status": "不合格",
-   "startedAt": "2026-12-18T08:31:39.0602061+09:00",
-   "finishedAt": "2026-12-18T08:31:44.4929732+09:00",
+   "startedAt": "2026-12-18T09:20:39.5114394+09:00",
+   "finishedAt": "2026-12-18T09:20:45.744039+09:00",
    "failure": "F-04 の事後条件を満たしていません。",
    "waiting": null,
    "calls": [
@@ -9435,8 +9435,8 @@ const mockData = {
        "error": null,
        "before": null,
        "after": null,
-       "start": 0.35,
-       "end": 0.6
+       "start": 0.8,
+       "end": 1.1
       },
       {
        "number": 2,
@@ -9481,8 +9481,8 @@ const mockData = {
        "error": null,
        "before": null,
        "after": null,
-       "start": 0.6,
-       "end": 0.85
+       "start": 1.1,
+       "end": 1.4
       },
       {
        "number": 3,
@@ -9503,8 +9503,8 @@ const mockData = {
        "error": null,
        "before": null,
        "after": null,
-       "start": 0.85,
-       "end": 1.1
+       "start": 1.4,
+       "end": 1.6
       },
       {
        "number": 4,
@@ -9531,8 +9531,8 @@ const mockData = {
        "error": null,
        "before": null,
        "after": null,
-       "start": 1.1,
-       "end": 1.3
+       "start": 1.6,
+       "end": 1.85
       },
       {
        "number": 5,
@@ -9565,8 +9565,8 @@ const mockData = {
        "error": null,
        "before": null,
        "after": null,
-       "start": 1.3,
-       "end": 1.6
+       "start": 1.85,
+       "end": 2.25
       },
       {
        "number": 6,
@@ -9593,8 +9593,8 @@ const mockData = {
        "error": null,
        "before": null,
        "after": null,
-       "start": 1.6,
-       "end": 1.9
+       "start": 2.3,
+       "end": 2.6
       },
       {
        "number": 7,
@@ -9627,8 +9627,8 @@ const mockData = {
        "error": null,
        "before": null,
        "after": null,
-       "start": 1.9,
-       "end": 2.15
+       "start": 2.6,
+       "end": 3
       }
      ],
      "database": null,
@@ -9665,7 +9665,7 @@ const mockData = {
      },
      "status": "ok",
      "start": 0,
-     "end": 2.15,
+     "end": 3,
      "movie": null
     },
     {
@@ -9782,8 +9782,8 @@ const mockData = {
        "error": null,
        "before": "08-before.png",
        "after": "08-after.png",
-       "start": 2.4,
-       "end": 2.8
+       "start": 3.1,
+       "end": 3.5
       },
       {
        "number": 9,
@@ -9834,8 +9834,8 @@ const mockData = {
        "error": null,
        "before": "09-before.png",
        "after": "09-after.png",
-       "start": 2.8,
-       "end": 3.25
+       "start": 3.5,
+       "end": 3.95
       },
       {
        "number": 10,
@@ -9874,8 +9874,8 @@ const mockData = {
        "error": null,
        "before": "10-before.png",
        "after": "10-after.png",
-       "start": 3.25,
-       "end": 3.5
+       "start": 3.95,
+       "end": 4.25
       },
       {
        "number": 11,
@@ -9908,8 +9908,8 @@ const mockData = {
        "error": null,
        "before": "11-before.png",
        "after": "11-after.png",
-       "start": 3.5,
-       "end": 3.75
+       "start": 4.3,
+       "end": 4.55
       }
      ],
      "database": null,
@@ -9942,8 +9942,8 @@ const mockData = {
      ],
      "output": null,
      "status": "ng",
-     "start": 2.15,
-     "end": 3.75,
+     "start": 3,
+     "end": 4.55,
      "movie": "F-04.webm"
     },
     {
