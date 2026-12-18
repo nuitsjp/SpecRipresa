@@ -166,4 +166,8 @@ public sealed class DatabaseRecord(int afterStep, string title, string expected)
     public Judgment? Judgment { get; set; }
 }
 
-public sealed record Judgment(bool Passed, string? Comment);
+/// <summary>目視判定。Time は判定を受け取った日時。</summary>
+public sealed record Judgment(bool Passed, string? Comment)
+{
+    public DateTimeOffset? Time { get; init; }
+}

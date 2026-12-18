@@ -64,7 +64,7 @@ public static class Runner
         {
             recorder!.Pause();
             Update(() => record.Waiting = target);
-            try { return judge!(target, token); }
+            try { return judge!(target, token) with { Time = DateTimeOffset.Now }; }
             finally
             {
                 Update(() => record.Waiting = null);

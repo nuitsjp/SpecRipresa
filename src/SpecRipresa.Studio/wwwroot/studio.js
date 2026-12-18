@@ -250,7 +250,11 @@ function resultCell(key, item, selected, detail) {
   const compact = item.status === "ok" && !detail && !selected;
   const mismatch = (item.observations ?? []).find(o => !matched(o));
   const actual = item.error ?? (mismatch ? `${mismatch.name}　${mismatch.actual}` : item.judgment?.passed === false ? "目視判定　不合格" : "");
-  return `${badge(item.status, compact)}
+  const label = item.status === "ok" ? "合格" : "不合格";
+  const link = phase === "review" && !detail
+    ? `<button class="result-link" data-record="${key}" title="結果の詳細" aria-label="手順 ${item.number}　${label}の詳細">${badge(item.status, compact)}${icon("right", 13)}</button>`
+    : badge(item.status, compact);
+  return `${link}
     ${!compact && actual ? `<p class="actual">${esc(actual)}</p>` : ""}
     ${!automated(item) ? '<p class="failed">自動確認失敗</p>' : ""}
     ${detail && item.judgment?.comment ? `<p>判定コメント　${esc(item.judgment.comment)}</p>` : ""}`;
@@ -485,6 +489,25 @@ $("#seek").oninput = event => {
   movie.currentTime = Number(event.target.value);
   syncPlayer();
 };
+
+// 手順の結果の詳細。期待値と異なる値、取得した値、自動確認と目視判定の結果と日時を示す。
+function resultDetail(key) {
+  const step = rowOf(key).item;
+  const mismatches = (step.observations ?? []).filter(o => !matched(o));
+  const finding = step.error
+    ? `<div class="finding"><h3>${icon("flag", 16)}操作または確認ができませんでした</h3><p>${esc(step.error)}</p></div>`
+    : mismatches.length ? `<div class="finding"><h3>${icon("flag", 16)}${esc(step.expected)}</h3>
+        <dl>${mismatches.map(o => `<dt>期待値</dt><dd>${esc(o.name)}　${esc(o.expected)}</dd><dt>実際</dt><dd>${esc(o.name)}　${esc(o.actual)}</dd>`).join("")}</dl></div>` : "";
+  const judgment = step.judgment;
+  openDialog(`手順 ${step.number}　${esc(step.title)}`, `<div class="dialog-body result-detail">
+    ${finding}
+    ${step.observations?.length ? `<h3>取得した値</h3>${observationList(step)}` : ""}
+    <p>自動確認　${automated(step) ? "合格" : "不合格"}　${dateText(step.time)}</p>
+    ${judgment ? `<h3>目視確認</h3><p><span class="verdict ${judgment.passed ? "green" : "red"}">${judgment.passed ? "合格" : "不合格"}</span>${esc(step.expected)}</p>` : ""}
+    ${judgment?.comment ? `<p>コメント　${esc(judgment.comment)}</p>` : ""}
+    ${judgment?.time ? `<p>判定日時　${dateText(judgment.time)}</p>` : ""}
+  </div>`);
+}
 
 function observationList(item) {
   return `<dl>${item.observations.map(o => `<dt>${esc(o.name)}</dt><dd>${esc(o.actual)}${matched(o) ? "" : `<small>期待値　${esc(o.expected)}</small>`}</dd>`).join("")}</dl>`;
@@ -1007,6 +1030,7 @@ function nodeLog(node) {
     const count = differences(db.comparison);
     return flowFacts([["自動照合", count ? "差分 " + count + "件" : "全件一致"],
       ["目視判定", db.judgment ? (db.judgment.passed ? "合格" : "不合格") : "未判定"],
+      ...(db.judgment?.time ? [["判定日時", dateText(db.judgment.time)]] : []),
       ...(db.judgment?.comment ? [["コメント", esc(db.judgment.comment)]] : [])]);
   }
   return procedureLog(node.items);
@@ -1292,6 +1316,10 @@ document.addEventListener("click", event => {
   if (!target || target.disabled) return;
   const data = target.dataset;
   if (data.verdict) return judge(data.verdict);
+  if (data.record) {
+    select(data.record);
+    return resultDetail(data.record);
+  }
   if (data.flow !== undefined) {
     if (modal.open) modal.close();
     return openFlow(data.flow);
