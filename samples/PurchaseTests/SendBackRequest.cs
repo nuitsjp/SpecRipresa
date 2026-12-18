@@ -6,6 +6,7 @@ namespace PurchaseTests;
 public sealed class SendBackRequest : Feature<PurchaseSystem, RequestRef, RequestRef>
 {
     public override string Id => "F-05";
+    public override string? Short => "差し戻し";
     public override string Title => "理由を添えて差し戻す";
     public override string[] Path => ["備品購入", "承認・差し戻し"];
     public override string Goal => "承認者が見積書との金額の相違を理由に申請を差し戻せること。";

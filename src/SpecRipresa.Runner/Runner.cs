@@ -77,11 +77,11 @@ public static class Runner
             try
             {
                 run();
-                Update(() => r.Status = "ok");
+                Update(() => { r.Status = "ok"; r.Time = DateTimeOffset.Now; });
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                Update(() => { r.Status = "ng"; r.Error = Message(e); });
+                Update(() => { r.Status = "ng"; r.Error = Message(e); r.Time = DateTimeOffset.Now; });
                 throw new StopRun(failure, infrastructure: true);
             }
         }
@@ -92,10 +92,10 @@ public static class Runner
             try { observations = check.Run(system); }
             catch (Exception e)
             {
-                Update(() => { r.Status = "ng"; r.Error = Message(e); });
+                Update(() => { r.Status = "ng"; r.Error = Message(e); r.Time = DateTimeOffset.Now; });
                 throw new StopRun(failure);
             }
-            Update(() => { r.Observations = observations; r.Status = observations.All(o => o.Passed) ? "ok" : "ng"; });
+            Update(() => { r.Observations = observations; r.Status = observations.All(o => o.Passed) ? "ok" : "ng"; r.Time = DateTimeOffset.Now; });
             if (r.Status == "ng") throw new StopRun(failure);
         }
 
@@ -108,8 +108,8 @@ public static class Runner
             for (int i = 0; i < cleanups.Count; i++)
             {
                 var r = record.Calls[index].After[i + 1];
-                try { cleanups[i].Run(system); Update(() => r.Status = "ok"); }
-                catch (Exception e) { ok = false; Update(() => { r.Status = "ng"; r.Error = Message(e); }); }
+                try { cleanups[i].Run(system); Update(() => { r.Status = "ok"; r.Time = DateTimeOffset.Now; }); }
+                catch (Exception e) { ok = false; Update(() => { r.Status = "ng"; r.Error = Message(e); r.Time = DateTimeOffset.Now; }); }
             }
             return ok;
         }
@@ -136,7 +136,12 @@ public static class Runner
             {
                 Checkpoint();
                 var preparation = feature.Preparations[i];
-                if (!r.Before[i].Enabled) continue;
+                if (!r.Before[i].Enabled)
+                {
+                    var skipped = r.Before[i];
+                    Update(() => skipped.Time = DateTimeOffset.Now);
+                    continue;
+                }
                 Procedure(r.Before[i], () => preparation.Run(system), $"{name}事前処理「{preparation.Title}」を実行できませんでした。");
             }
             Condition(r.Before[^1], feature.Given, $"{name}前提条件を満たしていません。");
@@ -163,11 +168,11 @@ public static class Runner
                 }
                 catch (Exception e)
                 {
-                    Update(() => { s.Status = "ng"; s.Error = Message(e); s.End = recorder.Seconds; });
+                    Update(() => { s.Status = "ng"; s.Error = Message(e); s.End = recorder.Seconds; s.Time = DateTimeOffset.Now; });
                     throw new StopRun($"手順 {s.Number} の操作または確認ができませんでした。");
                 }
                 bool automatic = observations.All(o => o.Passed);
-                Update(() => { s.After = after; s.End = recorder.Seconds; s.Observations = observations; });
+                Update(() => { s.After = after; s.End = recorder.Seconds; s.Observations = observations; s.Time = DateTimeOffset.Now; });
                 // 伴走モードでは判定を受け取るまで結果を確定しない。
                 var judgment = record.Mode == Guided ? Wait("step-" + s.Number) : null;
                 Update(() => { s.Judgment = judgment; s.Status = automatic && judgment?.Passed != false ? "ok" : "ng"; });
@@ -193,6 +198,8 @@ public static class Runner
             var output = feature.Output(system);
             call.Output.Set(output);
             Update(() => { if (output is not None) r.Output = output; r.End = recorder!.Seconds; });
+            if (!call.Settings.Cleanup)
+                Update(() => { foreach (var skipped in r.After.Skip(1)) skipped.Time = DateTimeOffset.Now; });
             if (call.Settings.Cleanup && !Cleanup(index))
                 throw new StopRun($"{name}事後処理を実行できませんでした。", infrastructure: true);
             Update(() => r.Status = Passed(r) ? "ok" : "ng");

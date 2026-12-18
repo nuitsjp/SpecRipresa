@@ -6,6 +6,7 @@ namespace PurchaseTests;
 public sealed class ResubmitRequest : Feature<PurchaseSystem, RequestRef, RequestRef>
 {
     public override string Id => "F-07";
+    public override string? Short => "再申請";
     public override string Title => "金額を修正して再申請する";
     public override string[] Path => ["備品購入", "再申請"];
     public override string Goal => "差し戻し理由に従って金額だけを修正し、同じ番号で再提出できること。";

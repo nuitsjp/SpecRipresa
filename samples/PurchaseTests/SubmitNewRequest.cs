@@ -5,6 +5,7 @@ namespace PurchaseTests;
 public sealed class SubmitNewRequest : Feature<PurchaseSystem, None, RequestRef>
 {
     public override string Id => "F-01";
+    public override string? Short => "新規申請";
     public override string Title => "新規申請を提出する";
     public override string[] Path => ["備品購入", "購入申請"];
     public override string Goal => "必須項目が揃った申請に番号が付き、承認待ちになること。";
