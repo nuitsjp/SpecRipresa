@@ -27,6 +27,12 @@ public sealed class RunRecord
     /// <summary>伴走モードで判定を待っている行。"step-3" または "database"。</summary>
     public string? Waiting { get; set; }
 
+    /// <summary>
+    /// 実行全体の動画。証跡をすべて残した実行（--keep-evidence）だけにある。手順の Start・End はこの動画の秒数で、
+    /// Studio は仕様書のプレビュー（手順ごとの画面と動画）にこの記録を使う。
+    /// </summary>
+    public string? Movie { get; set; }
+
     public required List<CallRecord> Calls { get; init; }
 
     public static RunRecord From<TSystem>(ScenarioPlan<TSystem> plan)

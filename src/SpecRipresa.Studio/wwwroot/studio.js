@@ -359,7 +359,18 @@ function renderGate() {
   if (target) $("#announce").textContent = (target === "database" ? "DB照合結果" : "手順 " + target.slice(5)) + "の判定をお願いします。";
 }
 
-const runFile = file => `${state.project.runs}${encodeURIComponent(record.id)}/${file}`;
+const fileOf = (r, file) => `${state.project.runs}${encodeURIComponent(r.id)}/${file}`;
+const runFile = file => fileOf(record, file);
+// 参照記録。仕様書のプレビューに使う、そのシナリオの直近の記録のうち、実行全体の動画を残したもの（run <ID> --keep-evidence）。
+const referenceOf = id => state.history.find(r => r.scenario === id && r.movie);
+const movie = $("#movie");
+const timeText = value => {
+  const total = Math.max(0, Math.floor(value || 0));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+};
+// 動画の区切り。番号の付いた手順ごとに、その開始から次の手順の開始まで。最初の手順より前は事前処理。
+const chaptersOf = r => rows(r).filter(row => row.step && row.item.start != null)
+  .map((row, i, list) => ({ key: row.key, start: row.item.start, end: list[i + 1]?.item.start ?? Infinity }));
 
 function renderPlayer() {
   const viewer = $("#viewer");
@@ -369,26 +380,108 @@ function renderPlayer() {
   viewer.classList.toggle("comparing", comparing);
   $("#database").hidden = !comparing;
   $("#evidence").hidden = !review || comparing;
+  if (comparing || review) movie.pause();
   if (comparing) return renderDatabase();
   if (review) return renderEvidence($("#evidence"));
-  $("#viewTitle").textContent = busy() ? "実行画面" : "プレビュー";
-  const item = rowOf(state.selected)?.item ?? {};
-  const shownView = item[state.view] ? state.view : item.after ? "after" : "before";
-  const file = item[shownView];
-  $("#viewModes").hidden = !busy();
+  const reference = phase === "read" ? referenceOf(record.scenario) : null;
+  const source = reference ?? record;
+  const item = rows(source).find(r => r.key === state.selected)?.item ?? {};
+  const moving = state.view === "movie" && Boolean(reference);
+  const shownView = moving ? "movie" : item[state.view] ? state.view : item.after ? "after" : "before";
+  const file = moving ? null : item[shownView];
+  $("#viewTitle").textContent = busy() ? "実行画面" : "画面プレビュー";
+  $("#viewModes").hidden = !busy() && !reference;
   for (const tab of $$("[data-view]")) {
-    tab.setAttribute("aria-pressed", Boolean(file) && tab.dataset.view === shownView);
-    tab.disabled = !item[tab.dataset.view];
+    tab.hidden = tab.dataset.view === "movie" && !reference;
+    tab.setAttribute("aria-pressed", (moving || Boolean(file)) && tab.dataset.view === shownView);
+    tab.disabled = tab.dataset.view === "movie" ? !reference : !item[tab.dataset.view];
   }
   const still = $("#still");
   still.hidden = !file;
   if (file) {
-    still.src = runFile(file);
+    still.src = fileOf(source, file);
     still.alt = (item.title ?? "") + (shownView === "before" ? "の操作前" : "の操作後");
   } else still.removeAttribute("src");
-  $("#placeholder").hidden = Boolean(file);
-  $("#placeholder").innerHTML = `${icon("monitor", 32)}<p>${busy() ? "この行の画面はまだ記録していません。" : "実行すると、操作した画面をここに表示します。"}</p>`;
+  movie.hidden = !moving;
+  $("#placeholder").hidden = Boolean(file) || moving;
+  $("#placeholder").innerHTML = `${icon("monitor", 32)}<p>${busy() ? "この行の画面はまだ記録していません。" : reference ?
+    "この行の画面は参照記録にありません。" : "実行すると、操作した画面をここに表示します。<br>証跡を残して実行した記録（run &lt;ID&gt; --keep-evidence）があれば、実行前にも手順ごとの画面と動画を表示します。"}</p>`;
+  renderTransport(reference);
 }
+
+// 参照記録の動画の操作部。再生中は再生位置の手順を選ぶ。
+function renderTransport(reference) {
+  $("#transport").hidden = !reference;
+  if (!reference) {
+    movie.pause();
+    movie.removeAttribute("src");
+    delete movie.dataset.src;
+    return;
+  }
+  const src = fileOf(reference, reference.movie);
+  if (movie.dataset.src !== src) {
+    movie.dataset.src = movie.src = src;
+    $("#download").href = src;
+    $("#download").download = reference.scenario + ".webm";
+  }
+  const length = movie.duration || 0;
+  const chapters = chaptersOf(reference);
+  const first = chapters[0]?.start ?? length;
+  $("#chapters").innerHTML = `<i style="flex:${first}"></i>` +
+    chapters.map(c => `<i style="flex:${Math.min(c.end, length || c.end) - c.start}"></i>`).join("");
+  const keys = rows(record).filter(row => row.step).map(row => row.key);
+  const i = keys.indexOf(state.selected);
+  $('[data-action="prev"]').disabled = i <= 0;
+  $('[data-action="next"]').disabled = i < 0 || i === keys.length - 1;
+  $("#seek").max = length;
+  $("#duration").textContent = timeText(length);
+  updatePlay();
+  position();
+}
+
+function updatePlay() {
+  const play = $("#play");
+  play.title = play.ariaLabel = movie.paused ? "再生" : "一時停止";
+  play.innerHTML = icon(movie.paused ? "play" : "pause", 16);
+}
+
+function position() {
+  const now = movie.currentTime || 0;
+  $("#time").textContent = timeText(now);
+  $("#seek").value = now;
+  $("#timeline").style.setProperty("--played", (movie.duration ? now / movie.duration * 100 : 0) + "%");
+}
+
+// 再生位置の手順を選ぶ。選んだ手順が変わったときだけ手順表を描き直す。
+function syncPlayer() {
+  const reference = referenceOf(record.scenario);
+  const chapter = reference && chaptersOf(reference).find(c => movie.currentTime >= c.start && movie.currentTime < c.end);
+  if (chapter && chapter.key !== state.selected) {
+    state.selected = chapter.key;
+    renderSteps(true);
+    renderTransport(reference);
+  }
+  position();
+}
+
+function seekTo(key) {
+  const reference = referenceOf(record.scenario);
+  const start = reference && rows(reference).find(r => r.key === key)?.item.start;
+  if (start != null) movie.currentTime = start;
+}
+
+movie.onplay = movie.onpause = updatePlay;
+movie.ontimeupdate = () => { if (!movie.hidden) syncPlayer(); };
+movie.onloadedmetadata = () => { if (phase === "read") renderTransport(referenceOf(record.scenario)); };
+$("#speed").onchange = event => { movie.playbackRate = Number(event.target.value); };
+$("#seek").oninput = event => {
+  if (state.view !== "movie") {
+    state.view = "movie";
+    renderPlayer();
+  }
+  movie.currentTime = Number(event.target.value);
+  syncPlayer();
+};
 
 function observationList(item) {
   return `<dl>${item.observations.map(o => `<dt>${esc(o.name)}</dt><dd>${esc(o.actual)}${matched(o) ? "" : `<small>期待値　${esc(o.expected)}</small>`}</dd>`).join("")}</dl>`;
@@ -954,8 +1047,10 @@ function openScenario(id) {
 
 function select(key) {
   if (busy()) return;
+  const moving = state.view === "movie" && key.startsWith("step-");
   state.selected = key;
-  state.view = key === "database" ? "database" : "after";
+  state.view = key === "database" ? "database" : moving ? "movie" : "after";
+  if (moving) seekTo(key);
   if (state.view === "database") {
     const comparison = rowOf("database").item.comparison;
     Object.assign(state, { tableFilter: "all", rowFilter: "", differencesOnly: Boolean(comparison && differences(comparison)) });
@@ -1023,9 +1118,19 @@ const commands = {
     if ($("#viewer").classList.contains("enlarged")) commands.expand();
     select("step-" + rowOf("database").item.afterStep);
   },
+  play: () => {
+    if (state.view !== "movie") {
+      state.view = "movie";
+      seekTo(state.selected);
+      renderPlayer();
+    }
+    if (movie.paused) movie.play(); else movie.pause();
+  },
+  prev: () => stepBy(-1),
+  next: () => stepBy(1),
   expand: () => {
     const on = $("#viewer").classList.toggle("enlarged");
-    const control = $('#database [data-action="expand"]');
+    const control = $(state.view === "database" ? '#database [data-action="expand"]' : '#transport [data-action="expand"]');
     control.title = control.ariaLabel = on ? "元の大きさに戻す" : "画面を拡大";
     control.innerHTML = icon(on ? "close" : "expand");
     $(".appbar").inert = $(".scenario-top").inert = $(".steps").inert = on;
@@ -1067,7 +1172,9 @@ document.addEventListener("click", event => {
   } else if (data.key) {
     select(data.key);
   } else if (data.view) {
+    movie.pause();
     state.view = data.view;
+    if (data.view === "movie") seekTo(state.selected);
     renderPlayer();
   }
 });
@@ -1091,11 +1198,20 @@ document.addEventListener("keydown", event => {
     commands.show();
   }
   if (event.target.closest("button, a") || busy() || state.view === "database") return;
+  if (event.key === " " && phase === "read" && referenceOf(record.scenario)) {
+    event.preventDefault();
+    commands.play();
+  }
+  if (event.key === "ArrowRight") stepBy(1);
+  if (event.key === "ArrowLeft") stepBy(-1);
+});
+
+// 番号の付いた手順を前後に移る。
+function stepBy(delta) {
   const keys = rows(record).filter(row => row.step).map(row => row.key);
   const i = keys.indexOf(state.selected);
-  if (event.key === "ArrowRight" && i >= 0 && i + 1 < keys.length) select(keys[i + 1]);
-  if (event.key === "ArrowLeft" && i > 0) select(keys[i - 1]);
-});
+  if (i >= 0 && keys[i + delta]) select(keys[i + delta]);
+}
 
 async function start() {
   for (const mark of $$("[data-icon]")) mark.outerHTML = icon(mark.dataset.icon);

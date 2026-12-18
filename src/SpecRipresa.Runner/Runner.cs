@@ -240,7 +240,13 @@ public static class Runner
         bool passed = !cancelled && !error && record.Failure == null && record.Calls.All(c => c.Status == "ok");
         string status = cancelled ? "中断" : error ? "エラー" : passed ? "合格" : "不合格";
 
-        // 画像と動画は、不合格・中断した呼び出しの分だけ残す。全件合格なら何も残さない。keepEvidence ならすべて残す。
+        // 画像と動画は、不合格・中断した呼び出しの分だけ残す。全件合格なら何も残さない。
+        // keepEvidence ならすべて残し、仕様書のプレビューに使う実行全体の動画も残す。
+        if (keepEvidence && recorder != null && end > 0)
+        {
+            recorder.SaveClip(0, end, File("movie.webm"));
+            Update(() => record.Movie = "movie.webm");
+        }
         foreach (var call in record.Calls)
         {
             if (keepEvidence || (!passed && call.Status == "ng"))
