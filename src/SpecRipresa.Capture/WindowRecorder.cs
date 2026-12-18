@@ -110,6 +110,17 @@ public sealed class WindowRecorder : IEvidenceRecorder
         Thread.Sleep(1000 / Fps * 2);   // 書き込みスレッドがそのフレームを動画に書くまで
     }
 
+    // 呼び出してから一定の時間、新しいフレームが届かなければ止まったとみなす。描画待ちのフレームはこの時間内に届く。
+    public void Settle()
+    {
+        const int quietMilliseconds = 200, limitMilliseconds = 3000;
+        long start = Stopwatch.GetTimestamp(), quiet = Stopwatch.Frequency * quietMilliseconds / 1000;
+        var watch = Stopwatch.StartNew();
+        while (Stopwatch.GetTimestamp() - Math.Max(Interlocked.Read(ref latestTicks), start) < quiet && watch.ElapsedMilliseconds < limitMilliseconds)
+            Thread.Sleep(10);
+        Thread.Sleep(1000 / Fps * 2);   // 書き込みスレッドがそのフレームを動画に書くまで
+    }
+
     public void SaveStill(string path)
     {
         Picture frame;

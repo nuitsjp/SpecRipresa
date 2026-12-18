@@ -25,6 +25,12 @@ public interface IEvidenceRecorder : IDisposable
     /// <summary>指定した時刻（Stopwatch.GetTimestamp）より後の画面が届くまで待つ。</summary>
     void WaitForChange(long timestamp);
 
+    /// <summary>
+    /// 画面の変化が止まるまで待つ。事前処理など、画面の変化を待たずに続けた操作の後、最初の手順の操作前の画像を撮る前に呼ぶ。
+    /// 待たないと、操作の途中の画面（利用者を切り替える途中のメニューなど）が操作前の画像に残ることがある。
+    /// </summary>
+    void Settle();
+
     void SaveStill(string path);
 
     /// <summary>録画を終える。この後に SaveClip で区間を書き出せる。</summary>

@@ -134,6 +134,7 @@ public static class Runner
                 string before = $"{s.Number:00}-before.png", after = $"{s.Number:00}-after.png";
                 // 最小化されたままでは画面が届かず、画像と動画が止まるため、操作の前に元に戻す。
                 recorder!.Restore();
+                if (i == 0) recorder.Settle();
                 recorder.SaveStill(File(before));
                 Update(() => { s.Start = recorder.Seconds; s.Before = before; });
                 Observation[] observations;
