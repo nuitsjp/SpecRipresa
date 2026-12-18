@@ -1,7 +1,12 @@
 namespace SpecRipresa;
 
-/// <summary>照合するテーブル。Columns は列名から表示名への対応で、この列だけを比べる。</summary>
-public sealed record TableSchema(string Id, string Name, string KeyName, IReadOnlyDictionary<string, string> Columns);
+/// <summary>
+/// 照合するテーブル。Columns は列名から表示名への対応で、この列だけを比べる。
+/// Formats は列名から書式（"#,0円" など）への対応で、照合と表示の両方にこの書式の文字列を使う。
+/// </summary>
+public sealed record TableSchema(
+    string Id, string Name, string KeyName, IReadOnlyDictionary<string, string> Columns,
+    IReadOnlyDictionary<string, string>? Formats = null);
 
 public sealed class Row
 {
@@ -23,7 +28,7 @@ public sealed class Row
 public sealed class TableSet : Dictionary<string, List<Row>>;
 
 public sealed record RowComparison(
-    string Key, string Kind, string[] Changed, Dictionary<string, string>? Expected, Dictionary<string, string>? Actual);
+    string Key, string Kind, string[] Changed, Dictionary<string, string?>? Expected, Dictionary<string, string?>? Actual);
 
 public sealed record TableComparison(
     string Id, string Name, string KeyName, IReadOnlyDictionary<string, string> Columns, RowComparison[] Rows, int Differences);
@@ -49,8 +54,16 @@ public sealed record DatabaseComparison(TableComparison[] Tables)
             return new TableComparison(table.Id, table.Name, table.KeyName, table.Columns, rows, count);
         }).ToArray());
 
-    private static Dictionary<string, Dictionary<string, string>> Index(TableSet set, TableSchema table) =>
+    // NULL は null のまま残し、Studio で NULL と区別して表示する。
+    private static Dictionary<string, Dictionary<string, string?>> Index(TableSet set, TableSchema table) =>
         (set.TryGetValue(table.Id, out var rows) ? rows : []).ToDictionary(
             r => r.KeyValue,
-            r => table.Columns.Keys.ToDictionary(c => c, c => Expect.Format(r.Values.GetValueOrDefault(c))));
+            r => table.Columns.Keys.ToDictionary(c => c, c => Text(r.Values.GetValueOrDefault(c), table.Formats?.GetValueOrDefault(c))));
+
+    private static string? Text(object? value, string? format) => value switch
+    {
+        null => null,
+        IFormattable number when format != null => number.ToString(format, System.Globalization.CultureInfo.InvariantCulture),
+        _ => Expect.Format(value)
+    };
 }

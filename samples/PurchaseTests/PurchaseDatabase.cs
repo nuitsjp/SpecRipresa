@@ -6,17 +6,20 @@ namespace PurchaseTests;
 /// <summary>PurchaseApp と同じ SQLite ファイルを開き、テストデータの削除と照合用の読み出しを行う。</summary>
 public sealed class PurchaseDatabase(string path)
 {
+    // 金額は桁区切りと「円」を付けて照合・表示する。
+    private static readonly Dictionary<string, string> Yen = new() { ["Amount"] = "#,0円" };
+
     public static readonly TableSchema[] Registration =
     [
         new("PurchaseRequest", "購入申請", "申請番号", new Dictionary<string, string>
         {
             ["Applicant"] = "申請者", ["ItemName"] = "品名", ["Amount"] = "申請金額", ["Status"] = "状態",
             ["Reviewer"] = "決裁者", ["Reason"] = "差し戻し理由"
-        }),
+        }, Yen),
         new("RequestHistory", "処理履歴", "履歴番号", new Dictionary<string, string>
         {
             ["Action"] = "操作", ["Actor"] = "担当者", ["Status"] = "処理後の状態", ["Amount"] = "申請金額"
-        }),
+        }, Yen),
         new("Notification", "通知履歴", "通知番号", new Dictionary<string, string>
         {
             ["Type"] = "通知種別", ["Recipient"] = "宛先", ["Delivery"] = "配信状態"

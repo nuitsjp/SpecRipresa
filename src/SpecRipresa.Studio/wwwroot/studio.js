@@ -13,8 +13,8 @@ const dateText = value => value ? new Date(value).toLocaleString("ja-JP", {
 const modeLabel = { guided: "伴走モード", auto: "自動モード" };
 const statusKey = { 合格: "ok", 不合格: "ng", エラー: "ng", 中断: "stopped" };
 const statusText = { ok: "合格", ng: "不合格", stopped: "中断" };
-const kindName = { prepare: "準備", initialize: "DB初期化", account: "アカウント切り替え", given: "前提条件", then: "事後条件", cleanup: "データ削除" };
-const flowLabels = { ok: "完了", ng: "不合格", skip: "省略", idle: "未実行", active: "実行中", auto: "自動実行" };
+const kindName = { prepare: "準備", initialize: "DB初期化", account: "アカウント切り替え", given: "前提条件", then: "事後条件", cleanup: "事後処理" };
+const flowLabels = { ok: "完了", ng: "不合格", skip: "省略", idle: "未実行", stopped: "中断", auto: "自動実行" };
 const modal = $("#modal");
 const folderState = new Map();
 const running = r => r?.status === "実行中";
@@ -63,12 +63,13 @@ function pathOf(id) {
   return levels.map((name, i) => ({ name, value: paths[id][i] })).filter(f => f.value);
 }
 
-// 開いた記録の最初の選択。結果では最初の不合格の手順、なければ停止理由か最後に実行した手順。
+// 開いた記録の最初の選択。結果では停止した処理の停止理由、DB 照合の差分か不合格、最初の不合格の手順、最後に実行した手順の順。
 function initialSelection(r) {
   Object.assign(state, { tableFilter: "all", rowFilter: "", view: "after" });
   const judged = rows(r).filter(row => row.step || row.db);
-  const failed = judged.find(row => row.item.status === "ng");
-  if (r.status && !failed && r.failure && r.status !== "中断" && failedProcedure(r)) {
+  const db = judged.find(row => row.db)?.item;
+  const failed = db && (db.status === "ng" || (db.comparison && differences(db.comparison))) ? judged.find(row => row.db) : judged.find(row => row.item.status === "ng");
+  if (r.status && r.status !== "中断" && failedProcedure(r)) {
     state.selected = failedProcedure(r).key;
     state.view = "failure";
     return;
@@ -204,6 +205,9 @@ function renderHeading() {
   $("#editGroups").hidden = phase !== "read";
 }
 
+// DB 照合の差分で、後続の手順に進まずに終わったか。
+const dbStopped = r => rows(r).some(row => row.step && !row.item.status) && rows(r).some(row => row.db && row.item.comparison && differences(row.item.comparison));
+
 function stopReason(r) {
   const stopped = failedProcedure(r);
   return stopped ? `${r.calls[stopped.c].scenario}　${kindName[stopped.item.kind]}で停止` : "停止理由";
@@ -215,8 +219,8 @@ function runBanner() {
   const count = db && differences(db.comparison);
   return `<div class="run-banner">
     <strong class="badge ${status}" title="${dateText(record.startedAt)}　${modeLabel[record.mode]}">${esc(record.status)}</strong>
-    ${db ? `<button data-action="database" class="db-jump ${count || db.status === "ng" ? "ng" : ""}">${icon("database", 14)}DB照合　${count ? "差分 " + count + "件" : "全件一致"}${icon("right", 13)}</button>` : ""}
-    ${record.failure && record.status !== "中断" ? `<button type="button" class="flow-error" data-action="failure">${esc(stopReason(record))}${icon("right", 13)}</button>` : ""}
+    ${db ? `<button data-action="database" class="db-jump ${count || db.status === "ng" ? "ng" : ""}">${icon("database", 14)}DB照合${count && dbStopped(record) ? "で停止" : ""}　${count ? "差分 " + count + "件" : "全件一致"}${icon("right", 13)}</button>` : ""}
+    ${failedProcedure(record) ? `<button type="button" class="flow-error" data-flow="${failedProcedure(record).key}">${esc(stopReason(record))}${icon("right", 13)}</button>` : ""}
   </div>`;
 }
 
@@ -249,7 +253,8 @@ function resultCell(key, item, selected, detail) {
   }
   const compact = item.status === "ok" && !detail && !selected;
   const mismatch = (item.observations ?? []).find(o => !matched(o));
-  const actual = item.error ?? (mismatch ? `${mismatch.name}　${mismatch.actual}` : item.judgment?.passed === false ? "目視判定　不合格" : "");
+  const first = item.observations?.[0];
+  const actual = item.error ?? (mismatch ? `${mismatch.name}　${mismatch.actual}` : first ? `${first.name}　${first.actual}` : "");
   const label = item.status === "ok" ? "合格" : "不合格";
   const link = phase === "review" && !detail
     ? `<button class="result-link" data-record="${key}" title="結果の詳細" aria-label="手順 ${item.number}　${label}の詳細">${badge(item.status, compact)}${icon("right", 13)}</button>`
@@ -260,20 +265,23 @@ function resultCell(key, item, selected, detail) {
     ${detail && item.judgment?.comment ? `<p>判定コメント　${esc(item.judgment.comment)}</p>` : ""}`;
 }
 
-function procedureState(key, item) {
-  const status = item.status ?? (item.enabled === false ? "skip" : phase === "running" && activeKey(record) === key ? "active" : record.status ? "idle" : "auto");
-  const symbol = { ok: "tick", skip: "skip", auto: "play", active: "play", idle: "time", ng: "close" }[status];
-  return `<span class="setup-state ${status}" title="${flowLabels[status]}">${icon(symbol, 14)}${["skip", "ng", "active"].includes(status) ? flowLabels[status] : `<span class="sr-only">${flowLabels[status]}</span>`}</span>`;
+function procedureState(item) {
+  const status = item.status ?? (item.enabled === false ? "skip" : record.status || busy() ? "idle" : "auto");
+  const symbol = { ok: "tick", skip: "skip", auto: "play", idle: "time", ng: "close" }[status];
+  return `<span class="setup-state ${status}" title="${flowLabels[status]}">${icon(symbol, 14)}${["skip", "ng"].includes(status) ? flowLabels[status] : `<span class="sr-only">${flowLabels[status]}</span>`}</span>`;
 }
 
+// 事前・事後・準備の行。選べるのは画面を記録する呼び出しの間のアカウント切り替えだけで、準備の行は実行設定・処理記録を開く。
 function lifecycleRows(items, c, part, label, detail) {
   if (!items.length) return "";
   return `<tbody class="lifecycle">${items.map((item, i) => {
     const key = `c${c}-${part}-${i}`;
-    const title = detail ? esc(item.title) : `<button type="button" data-key="${key}" ${busy() ? "disabled" : ""}>${esc(item.title)}</button>`;
+    const title = detail || busy() && part === "setup" ? esc(item.title) :
+      part === "setup" ? `<button type="button" data-flow="${key}">${esc(item.title)} ${icon("right", 12)}</button>` :
+      item.kind === "account" && c > 0 ? `<button type="button" data-key="${key}" ${busy() ? "disabled" : ""}>${esc(item.title)}</button>` : esc(item.title);
     return `<tr class="${!detail && state.selected === key ? "current-prep" : ""}">
       ${i === 0 ? `<th class="phase-label" rowspan="${items.length}">${label}</th>` : ""}
-      <th colspan="2">${title}</th><td>${procedureState(key, item)}</td></tr>`;
+      <th colspan="2">${title}</th><td>${procedureState(item)}</td></tr>`;
   }).join("")}</tbody>`;
 }
 
@@ -282,11 +290,14 @@ function verificationRow(db, detail) {
   const comparison = db.comparison;
   const count = comparison && differences(comparison);
   const asking = !detail && record.waiting === "database";
-  const status = !db.status || asking ? "" : db.status === "ok" ? '<span class="procedure-status ok">合格</span>' : '<span class="procedure-status ng">不合格</span>';
+  // 照合していない記録では DB の行を選べない。伴走モードで判定前に止まったときは中断と示す。
+  const disabled = busy() || (record.status && !comparison);
+  const status = !comparison || asking ? "" : count || db.status === "ng" ? partBadge("ng") :
+    !db.status ? partBadge("stopped") : '<span class="procedure-status ok">合格</span>';
   return `<tbody class="verification-row${selected ? " selected" : ""}"><tr>
     <th scope="row" class="step-number">${icon("database", 17)}<span class="sr-only">DB</span></th>
     <th scope="row" class="operation">
-      ${detail ? esc(db.title) : `<button class="step-title" data-action="database" ${busy() ? "disabled" : ""} ${selected ? 'aria-current="step"' : ""}>${esc(db.title)}${icon("right", 14)}</button>`}
+      ${detail ? esc(db.title) : `<button class="step-title" data-action="database" ${disabled ? "disabled" : ""} ${selected ? 'aria-current="step"' : ""}>${esc(db.title)}${icon("right", 14)}</button>`}
     </th>
     <td>${esc(db.expected)}</td>
     <td>${status}${comparison ? `<p>${count ? "差分 " + count + "件" : "全件一致"}</p>` : ""}
@@ -360,10 +371,12 @@ function renderGate() {
   const target = phase === "waiting" ? record.waiting : "";
   if (panel.dataset.target === target) return;
   panel.dataset.target = target;
+  const db = target === "database" && rowOf("database").item;
   panel.innerHTML = target ? `<div id="gate">
+    ${db && differences(db.comparison) ? "<h3>DB差分のため判定後に不合格で終了します</h3>" : ""}
     <input id="comment" type="text" placeholder="コメント（任意）" aria-label="判定コメント" maxlength="240">
   </div>` : "";
-  if (target) $("#announce").textContent = (target === "database" ? "DB照合結果" : "手順 " + target.slice(5)) + "の判定をお願いします。";
+  if (target) $("#announce").textContent = (target === "database" ? "DB照合結果" : "手順 " + target.slice(5) + " ") + "の確認をお願いします。";
 }
 
 const fileOf = (r, file) => `${state.project.runs}${encodeURIComponent(r.id)}/${file}`;
@@ -566,8 +579,10 @@ function renderEvidence(panel) {
     zoom.hidden = type === "movie";
     if (type === "movie") {
       // 動画は呼び出しの区間を切り出したもの。手順の秒数は録画全体の秒数なので、呼び出しの開始を引く。
+      // 期待値と異なる手順は区間の8割の位置から再生し、動画の終わり（呼び出しで最後に実行した処理の終わり）まで見られるようにする。
       const offset = call.start ?? 0;
-      const range = item.start != null ? `#t=${Math.max(0, item.start - offset)}${item.end != null ? "," + (item.end - offset) : ""}` : "";
+      const from = item.start + (finding && item.end != null ? (item.end - item.start) * 0.8 : 0);
+      const range = item.start != null ? `#t=${Math.max(0, from - offset)}` : "";
       frame.innerHTML = `<video controls muted playsinline preload="auto" aria-label="操作動画" src="${runFile(call.movie)}${range}"></video>`;
       return;
     }
@@ -752,18 +767,18 @@ function info() {
 function help() {
   openDialog("SpecRipresa の使い方", `<div class="dialog-body guide">
     <p>C# で定義したテストシナリオを WPF アプリに対して実行します。設定はテストプロジェクトの specripresa.settings.json に保存し、コマンドラインの実行にも使います。</p>
-    <h3>${icon("book")}仕様書</h3>
-    <p>左の一覧でシナリオを選ぶと、手順と期待値を表示します。タイトル横の情報アイコンで目的や前提条件を開けます。</p>
+    <h3>${icon("book")}仕様とプレビュー</h3>
+    <p>手順を選ぶと操作前後の画面と動画を確認できます（証跡を残して実行した記録がある場合）。再生だけでは履歴は残りません。タイトル横の情報アイコンで目的や前提条件を開けます。</p>
     <h3>${icon("play")}実行と判定</h3>
-    <p>自動モードでは画面の値と期待値を照合して進みます。伴走モードでは各手順とDB照合で止まります。コメントは判定前に入力します。合格か不合格を選ぶと次へ進みます。</p>
+    <p>自動モードでは画面の値と実行条件を照合します。伴走モードでは各手順とDB照合で止まります。コメントは判定前に入力します。合格か不合格を選ぶと次へ進みます。</p>
     <h3>${icon("route")}実行設定</h3>
-    <p>業務では、機能の呼び出しごとにDB初期化、アカウント切り替え、データ削除を選べます。前提条件や事後条件が合わない場合は後続の処理を止めます。</p>
+    <p>業務では、機能ごとにDB初期化、アカウント切り替え、データ削除を選べます。準備と後処理は判定を待ちません。前提・事後条件が合わない場合は後続の処理を止めます。</p>
     <h3>${icon("database")}DB照合</h3>
-    <p>登録を伴う機能の単独実行では、期待するテーブルの行と列を実際の値と比べます。差分があれば目視判定にかかわらず不合格です。</p>
+    <p>登録を伴う機能の単独実行では、期待するテーブルの行と列を実際の値と比べます。値の相違は列ごと、過不足は行ごとに数えます。差分があれば目視判定にかかわらず不合格で終了します。業務では後続の画面で登録結果を確認します。</p>
     <h3>${icon("history")}実行履歴</h3>
-    <p>行を選ぶと取得値と判定を確認できます。画像と動画を残すのは不合格になった呼び出しだけです。再実行には記録したモードと実行設定を使います。</p>
+    <p>結果欄から取得値と判定を確認できます。画像と動画を残すのは不合格になった呼び出しだけです。再実行には記録したモードと実行設定を使います。目視判定は改めて行います。</p>
     <h3>${icon("layers")}分類とグループ</h3>
-    <p>分類設定で一覧の階層を変更できます。手順表のグループ編集で同じ機能の連続した手順をまとめられます。業務で個別に編集するまでは機能側のグループを使います。</p>
+    <p>分類設定で階層を変更できます。手順表のグループ編集で同じ機能の連続した手順をまとめられます。業務で個別に編集するまでは機能側のグループを使います。</p>
   </div>`);
 }
 
@@ -1146,9 +1161,11 @@ function historyPage() {
     const db = h.calls.find(c => c.database)?.database;
     const total = steps.length + (db ? 1 : 0);
     const auto = steps.filter(s => s.status && automated(s)).length + (db?.comparison && !differences(db.comparison) ? 1 : 0);
-    const failed = rows(h).find(row => row.item.status === "ng");
-    const issue = failed ? (failed.step ? `手順 ${failed.item.number}　${failed.item.title}` : failed.db ? "DB照合" :
-      `${h.calls[failed.c].scenario}　${kindName[failed.item.kind]}で停止`) : h.status === "中断" ? "" : h.failure ?? "";
+    const stopped = failedProcedure(h);
+    const failed = rows(h).find(row => row.step && row.item.status === "ng");
+    const issue = stopped ? (h.calls[stopped.c].scenario === h.scenario ? "" : h.calls[stopped.c].scenario + "　") + kindName[stopped.item.kind] + "で停止" :
+      db?.comparison && differences(db.comparison) && dbStopped(h) ? "DB照合で停止" :
+      failed ? `手順 ${failed.item.number}　${failed.item.title}` : db?.judgment?.passed === false ? "DB照合の目視判定" : "";
     const media = h.calls.filter(c => c.movie).map(c => c.scenario);
     return `<button class="run-row" data-run="${esc(h.id)}">
       <span><strong class="badge ${status}">${esc(h.status)}</strong></span>
@@ -1254,6 +1271,7 @@ const commands = {
   spec: () => openScenario(state.scenario),
   history: async () => {
     Object.assign(state, { tab: "history", opened: null, following: false });
+    history.replaceState(null, "", "#history");
     await loadHistory();
     draw(true);
   },
@@ -1281,7 +1299,7 @@ const commands = {
   export: () => {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([JSON.stringify(record, null, 2)], { type: "application/json" }));
-    link.download = record.id + ".json";
+    link.download = record.scenario + "-" + record.startedAt + ".json";
     link.click();
     URL.revokeObjectURL(link.href);
   },
@@ -1407,6 +1425,7 @@ async function start() {
   state.following = running(state.live) && state.live.scenario === state.scenario;
   record = shown();
   initialSelection(record);
+  if (location.hash === "#history") return commands.history();
   draw(true);
   if (running(state.live)) poll();
 }
