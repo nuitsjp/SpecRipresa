@@ -24,7 +24,7 @@ jobs:
         run: choco install ffmpeg -y --no-progress
       - name: ビルド
         run: dotnet build samples/PurchaseTests -c Release --nologo
-      - uses: jdx/mise-action@v2
+      - uses: jdx/mise-action@v5
       - name: モックの画面、仕様書、再生を確かめる
         run: mise run mock:check
       - name: シナリオを実行する
