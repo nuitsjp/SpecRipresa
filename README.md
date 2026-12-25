@@ -1,5 +1,8 @@
 # SpecRipresa
 
+> [!IMPORTANT]
+> 開発は [bizspec](https://github.com/nuitsjp/bizspec) に移りました。このリポジトリは読み取り専用です。テスト用のライブラリは `BizSpec.Testing` に名前が変わりました。使い方は[テストプロジェクトの作り方](https://github.com/nuitsjp/bizspec/blob/main/docs/test-projects.md)を参照してください。
+
 **テスト手順を読みながら、動く画面を見て、判断が必要なところで一緒に確かめる。**
 
 SpecRipresa（スペックリプレーザ）は、WPF アプリのテスト仕様書を自動モードと伴走モードで実行し、失敗した箇所を画面・動画・取得値から調べるためのツールです。備品購入申請を題材に、ブラウザーだけで動く**操作モック**（全10シナリオ）と、実際の WPF アプリを操作・録画する**実装**（同じ全10シナリオを C# で定義）があります。モックは収録済みの画像・動画と模擬データで動作します。実装までの計画は [Issue #1](https://github.com/nuitsjp/SpecRipresa/issues/1) にあります。
